@@ -172,8 +172,10 @@ def red_line_status(yearly: list[dict]) -> str:
        数据不得驱动红线结论（与 coverage 允许仿真参与不同）。
     2. 真实零与缺失严格分离：zero_disclosed=True → 该年披露零持仓，
        c1/c2 的 None 按 0 计（0 < 1% 触低配线 → hit 路径）；
-       c1 或 c2 为 None 且未声明零持仓 → 该年无法判定，记 unknown 贡献
-       （缺失不按 0 计，对齐 §4.6 不插补纪律）。
+       缺失（None 且未声明零持仓）不按 0 计，对齐 §4.6 不插补纪律。
+       仅一项可算的年度：可算项先判线——触线 → 该年 hit（缺失项不能
+       掩盖已检出的触线，方案 §4.4：unknown 仅当"仅一项可算且未触线，
+       另一项无法排除触线"）；未触线 → 该年 unknown 贡献。
     3. 任一年四线任触 → 整体 hit（跨年：任一年触线即整体 hit）。
     4. 有 unknown 贡献且未触线 → unknown；全部年度可算且四线未触 → clear。
 
@@ -181,6 +183,8 @@ def red_line_status(yearly: list[dict]) -> str:
     """
     if not yearly:
         return "unknown"
+    # 仿真拒绝先于一切判定（控制器 2026-12-01 裁定）：任何条目是仿真就
+    # 整体 unknown，与条目顺序无关（真实年触线也不放行）。
     if any(rec.get("source_type") == "DEMO_ASSUMPTION" for rec in yearly):
         return "unknown"
     unknown_contrib = False
@@ -188,19 +192,25 @@ def red_line_status(yearly: list[dict]) -> str:
         c1 = rec.get("c1")
         c2 = rec.get("c2")
         if rec.get("zero_disclosed"):
-            # 真实零：披露零持仓，None 按 0 计（hit 路径），不是缺失
+            # 真实零：附注明确零持仓，None 按 0 计（0 触低配线 → hit），不是缺失
             if c1 is None:
                 c1 = 0.0
             if c2 is None:
                 c2 = 0.0
-        elif c1 is None or c2 is None:
-            unknown_contrib = True
-            continue
-        c1 = round(c1, 4)
-        c2 = round(c2, 4)
-        if (c1 < RED_LINES["c1_low"] or c2 < RED_LINES["c2_low"]
-                or c1 > RED_LINES["c1_high"] or c2 > RED_LINES["c2_high"]):
+        missing = False
+        touched = False
+        for v, lo_key, hi_key in ((c1, "c1_low", "c1_high"),
+                                  (c2, "c2_low", "c2_high")):
+            if v is None:
+                missing = True
+                continue
+            r = round(v, 4)
+            if r < RED_LINES[lo_key] or r > RED_LINES[hi_key]:
+                touched = True
+        if touched:
             return "hit"
+        if missing:
+            unknown_contrib = True
     if unknown_contrib:
         return "unknown"
     return "clear"

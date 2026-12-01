@@ -95,3 +95,16 @@ def test_simulated_overrides_real_hit():
 def test_empty_yearly_unknown():
     # 零年度数据 → 无法判定（fail-closed，"全部可算"不成立于空集）
     assert red_line_status([]) == "unknown"
+
+def test_partial_computable_touching_is_hit():
+    # 方案 §4.4：unknown 仅当"仅一项可算且未触线"——可算项触线即该年 hit，
+    # 缺失项不能掩盖已检出的触线
+    yearly = [{"year": 2024, "c1": None, "c2": 0.01, "zero_disclosed": False,
+               "source_type": "REAL"}]
+    assert red_line_status(yearly) == "hit"   # C2 1% < 2% 触低配线
+
+def test_partial_computable_untouched_is_unknown():
+    # 仅一项可算且未触线，另一项无法排除触线 → unknown
+    yearly = [{"year": 2024, "c1": None, "c2": 0.5, "zero_disclosed": False,
+               "source_type": "REAL"}]
+    assert red_line_status(yearly) == "unknown"
