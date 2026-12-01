@@ -60,8 +60,10 @@ def test_vector_filters_by_locked_company(store):
     hits = retrieve("万润的档案", store, collection=col)
     assert col.kwargs["where"] == {"company_id": {"$in": ["688275.SH"]}}
     assert col.kwargs["n_results"] == 5
-    # 真 Chroma 的 ids 是哈希：出处优先用 metadata.chunk_id 还原 announcements:公司:文件#块
-    assert any(h["source_id"] == "announcements:688275.SH:a.pdf#chunk3" for h in hits)
+    # 真 Chroma 的 ids 是哈希：出处优先用 metadata.chunk_id 还原 announcements:公司:文件#块；
+    # 结构化 1 条 + 向量路配额 3 → 恰好保留前 3 块
+    vector_ids = [h["source_id"] for h in hits if h["source_type"] == "announcements"]
+    assert vector_ids == [f"announcements:688275.SH:a.pdf#chunk{i}" for i in range(3)]
 
 
 def test_vector_unfiltered_without_company(store):
@@ -71,14 +73,40 @@ def test_vector_unfiltered_without_company(store):
     assert "where" not in col.kwargs
 
 
-def test_structured_first_and_cap8(store):
-    # 裁定 5：结构化路优先保留，两路合并总量上限 8
+def test_quota_structured_first(store):
+    # 裁定（2026-12-01 修订）：双路合并按路配额 结构化 ≤5 / 向量 ≤3，总量 ≤8；
+    # 结构化路优先保留。profile 结构化仅 1 条，向量路补满自身 3 条配额
     col = RecordingCol()
     hits = retrieve("德方纳米的主营是什么", store, collection=col)
-    assert len(hits) == 8
+    assert len(hits) == 4
     assert hits[0]["source_id"] == "companies:300769.SZ"
     assert hits[0]["source_type"] == "companies"
-    assert sum(1 for h in hits if h["source_type"] == "announcements") == 7  # 结构化 1 条占住首位
+    assert sum(1 for h in hits if h["source_type"] == "announcements") == 3  # 向量路配额 3
+
+
+def test_quota_keeps_vector_slots_when_structured_full(store):
+    # 裁定修订动机：hedge 结构化 8 条占满也不再挤空向量路——覆盖率答案保住公告语境
+    class ThreeChunkCol:
+        def query(self, **kw):
+            return {
+                "documents": [["公告块一", "公告块二", "公告块三"]],
+                "metadatas": [[{"company_id": "688275.SH", "chunk_id": f"688275.SH:套保公告.pdf#chunk{i}"} for i in range(3)]],
+                "ids": [["stub1", "stub2", "stub3"]],
+            }
+
+    hits = retrieve("万润的期末覆盖率是多少", store, collection=ThreeChunkCol())
+    assert len(hits) == 8
+    assert hits[0]["source_id"] == "deriv_notes:688275.SH:2025"  # brief 锚点：首条 deriv 行不变
+    assert [h["source_type"] for h in hits[:5]] == ["deriv_notes", "deriv_notes", "deriv_notes", "financials", "financials"]
+    assert all(h["source_type"] == "announcements" for h in hits[5:])
+    assert sum(1 for h in hits if h["source_type"] == "announcements") == 3
+
+
+def test_single_path_structured_keeps_cap8(store):
+    # 路配额只约束双路合并：collection=None 仅结构化路时仍受 brief 总量上限 8
+    hits = retrieve("万润的期末覆盖率是多少", store)
+    assert len(hits) == 8
+    assert all(h["source_type"] in ("deriv_notes", "financials") for h in hits)
 
 
 def test_multi_company_both_fetched(store):

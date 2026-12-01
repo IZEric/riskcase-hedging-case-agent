@@ -14,15 +14,19 @@
 
 两路 hit 结构统一 {text, source_id, source_type}，source_id 形如
 `financials:688275.SH:2025` / `announcements:688275.SH:文件名#chunk3`；
-按 source_id 去重（结构化路优先保留），总量上限 8；collection=None 时
-仅结构化路。
+按 source_id 去重（结构化路优先保留）。双路合并按路配额——结构化 ≤5、
+向量 ≤3、总量 ≤8（2026-12-01 控制器裁定修订：防止结构化 8 条占满把公告
+语境挤空）；仅结构化路（collection=None）时没有可保全的语境位，不受路
+配额约束，仍受总量上限 8（brief 硬规定）。
 
 渲染纪律：数值一律原样呈现，不做任何换算（比率不乘 100，避免造出库中
 不存在的数字破坏上游数字一致性核验）；仅对 *_100m 字段标注单位「亿元」、
 对 float 显示层抹去二进制尾差（round 6 位）；null 渲染为「未披露
 （null）」，禁止填 0。
 """
-MAX_HITS = 8  # 两路合并后的总量上限（brief 硬规定）
+MAX_HITS = 8          # 检索总量上限（brief 硬规定，单路/双路都受限）
+STRUCTURED_QUOTA = 5  # 双路合并时结构化路配额（2026-12-01 控制器裁定修订）
+VECTOR_QUOTA = 3      # 双路合并时向量路配额（给公告语境留位，同上）
 
 # 关键词表与匹配顺序按 brief，逐条绑定（先匹配先得）
 _ROUTE_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -237,10 +241,38 @@ def _vector_hits(question: str, collection, k: int, matched: list[dict]) -> list
     return hits
 
 
-def retrieve(question: str, store: dict, collection=None, k: int = 5) -> list[dict]:
-    """规则路由 + 两路检索。hit={text, source_id, source_type}，去重上限 8。
+def _merge_hits(structured: list[dict], vector: list[dict] | None) -> list[dict]:
+    """两路合并：按 source_id 去重（结构化优先保留，重复不占配额）。
 
-    - 结构化路先入列（优先保留）；向量路按 source_id 去重后补位，合计 ≤8。
+    双路时按路配额：结构化 ≤5、向量 ≤3，总量 ≤8（2026-12-01 裁定修订）；
+    单路（vector=None，即 collection=None）时结构化不受路配额约束，只受
+    总量上限 8——路配额是双路场景的语境保全规则，单路没有可保全的语境。
+    """
+    paths: list[tuple[list[dict], int]] = [
+        (structured, len(structured) if vector is None else STRUCTURED_QUOTA)
+    ]
+    if vector is not None:
+        paths.append((vector, VECTOR_QUOTA))
+    merged: list[dict] = []
+    seen: set[str] = set()
+    for hits, quota in paths:
+        taken = 0
+        for hit in hits:
+            if taken >= quota or len(merged) >= MAX_HITS:
+                break
+            sid = hit["source_id"]
+            if sid in seen:
+                continue
+            seen.add(sid)
+            merged.append(hit)
+            taken += 1
+    return merged
+
+
+def retrieve(question: str, store: dict, collection=None, k: int = 5) -> list[dict]:
+    """规则路由 + 两路检索。hit={text, source_id, source_type}，去重后双路按
+    配额（结构化 ≤5 / 向量 ≤3）、总量 ≤8；单路仅受总量上限 8。
+
     - 未识别公司：结构化路只回一条 gap 提示（brief Step 3「空 + 缺口提示」）。
     - collection=None：仅结构化路。
     """
@@ -258,17 +290,5 @@ def retrieve(question: str, store: dict, collection=None, k: int = 5) -> list[di
     else:
         structured = _structured_hits(route, matched, store)
 
-    merged: list[dict] = []
-    seen: set[str] = set()
-    candidates = structured
-    if collection is not None:
-        candidates = candidates + _vector_hits(question, collection, k, matched)
-    for hit in candidates:
-        sid = hit["source_id"]
-        if sid in seen:
-            continue
-        seen.add(sid)
-        merged.append(hit)
-        if len(merged) >= MAX_HITS:
-            break
-    return merged
+    vector = _vector_hits(question, collection, k, matched) if collection is not None else None
+    return _merge_hits(structured, vector)
