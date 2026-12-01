@@ -165,9 +165,11 @@ def red_line_status(yearly: list[dict]) -> str:
     条目结构：{year, c1, c2, zero_disclosed, source_type}，逐年判定，跨年汇总。
 
     判定顺序（控制器 2026-12-01 裁定）：
-    1. 仿真拒绝（最优先）：任一条目 source_type == "DEMO_ASSUMPTION" →
-       直接整体 unknown。红线是定性结论，fail-closed，仿真数据不得驱动
-       红线结论（与 coverage 允许仿真参与不同）。
+    0. 无任何年度数据 → unknown（fail-closed，"全部可算"不成立于零年度）。
+    1. 仿真拒绝（最优先，先于一切 hit 判定）：任一条目
+       source_type == "DEMO_ASSUMPTION" → 直接整体 unknown，与条目顺序
+       无关（真实年 hit 也不放行）。红线是定性结论，fail-closed，仿真
+       数据不得驱动红线结论（与 coverage 允许仿真参与不同）。
     2. 真实零与缺失严格分离：zero_disclosed=True → 该年披露零持仓，
        c1/c2 的 None 按 0 计（0 < 1% 触低配线 → hit 路径）；
        c1 或 c2 为 None 且未声明零持仓 → 该年无法判定，记 unknown 贡献
@@ -177,10 +179,12 @@ def red_line_status(yearly: list[dict]) -> str:
 
     边界：比较前 round(v, 4)，严格不等式（恰好 1%/2%/150%/300% 归 clear 侧）。
     """
+    if not yearly:
+        return "unknown"
+    if any(rec.get("source_type") == "DEMO_ASSUMPTION" for rec in yearly):
+        return "unknown"
     unknown_contrib = False
     for rec in yearly:
-        if rec.get("source_type") == "DEMO_ASSUMPTION":
-            return "unknown"
         c1 = rec.get("c1")
         c2 = rec.get("c2")
         if rec.get("zero_disclosed"):

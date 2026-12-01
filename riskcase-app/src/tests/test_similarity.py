@@ -81,3 +81,17 @@ def test_adoption_matrix():
 
 def test_red_lines_pinned():
     assert RED_LINES == {"c1_low": 0.01, "c2_low": 0.02, "c1_high": 1.50, "c2_high": 3.00}
+
+def test_simulated_overrides_real_hit():
+    # 仿真拒绝先于一切 hit 判定，与条目顺序无关（控制器裁定：任何条目是
+    # 仿真就整体 unknown；真实年触线也不放行——审查追加护栏，仿 Task 3 fail-closed 先例）
+    yearly = [
+        {"year": 2024, "c1": 0.004, "c2": 0.5, "zero_disclosed": False, "source_type": "REAL"},
+        {"year": 2025, "c1": 0.5, "c2": 1.0, "zero_disclosed": False,
+         "source_type": "DEMO_ASSUMPTION"},
+    ]
+    assert red_line_status(yearly) == "unknown"
+
+def test_empty_yearly_unknown():
+    # 零年度数据 → 无法判定（fail-closed，"全部可算"不成立于空集）
+    assert red_line_status([]) == "unknown"
