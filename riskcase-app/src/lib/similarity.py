@@ -25,6 +25,18 @@
   目标侧常无 notional/cost，仅已算口径下演示配对 coverage=0.55，采纳矩阵
   无法渲染，与方案 §设计口径"演示配对 coverage 可达阈值"冲突）。
   A3 v1 恒缺失（无个股日线数据，控制器裁定 2）。
+- v4（2026-12-01，Task 5 修复轮）：coverage 口径回归方案 §4.6 严格定义——指标
+  两侧都有值（s 可算）才参与 coverage 与维度分（v3 的"任一侧有值即计入"
+  措辞作废，控制器裁定：方案 > 计划锚点，仿 Task 3 的 0.75 修正先例）。
+  计划锚点 0.88 系假设裕能指标全有值；真实转录 B1/B3/C3 为 null，且锚点
+  fixture 无目标侧 notional/cost → 实算 2.75/5.0=0.55。
+  match_id 改按方案 §4.8 示例形态去交易所后缀（301358.SZ → 301358）。
+  整维缺失时总分按剩余维度权重重算加权（控制器登记采纳）。
+- v5（2026-12-01，Task 5 修复轮 2）：计划 T5 锚点 fixture 补目标侧
+  notional_end_100m/notional_purchased_100m/cost_total_100m 三字段（控制器
+  裁定 A：系计划 fixture 缺陷，对照 Task 9 CompanyForm 该三项为填表必填），
+  旗舰配对 coverage 实算 0.69 ≥ 0.6，锚点 0.88/0.55 两阶段假设均作废。
+  本模块代码无改动，登记为口径演进备查。
 """
 
 import math
@@ -304,6 +316,13 @@ def _get_indicator(indicators, code: str):
     return None
 
 
+def _bare_id(company_id) -> str:
+    """match_id 用去交易所后缀 id（301358.SZ → 301358，方案 §4.8 示例形态）。"""
+    if not company_id:
+        return "NA"
+    return str(company_id).split(".")[0]
+
+
 def _to_level(value, code: str):
     """等级值 → 数字级次：字符串按锚点表映射，数字直通；未知字符串 → None（不猜）。"""
     if value is None or isinstance(value, bool):
@@ -448,20 +467,21 @@ def score_match(target: dict, case_company: dict, store: dict) -> dict:
     返回 {match_id, gate_result, total_score, band, coverage,
     indicator_values: {code: {target, case, s, source_ids}},
     dimension_scores: {A..E}, red_line_status, action}；
-    match_id = f"M-{target_id}-REF-{case_id}-{period}"（period 取目标 period/as_of，
-    控制器裁定）。
+    match_id = f"M-{target_id}-REF-{case_id}-{period}"（id 去交易所后缀，
+    period 取目标 period/as_of，控制器裁定）。
 
-    口径（v3 版本登记，控制器裁定）：
-    - 指标缺失任一侧 → s=None，维度分跳过重算 β（方案 §4.6-1）；
-    - coverage 为配对级数据覆盖：两侧任一侧有值即计入（v1 仅 A3 两侧皆缺）；
+    口径（v4 版本登记，控制器裁定）：
+    - 指标缺失任一侧 → s=None，该指标不参与维度分与 coverage（方案 §4.6
+      严格定义：已算指标 β 之和 ÷ 全部指标 β 之和，分母 5.0 含 A3）；
+    - 整维缺失时总分按剩余维度权重重算加权（§4.6-1 缺失跳过口径上推一层）；
     - C1/C2 两侧均现算（目标侧自带 notional/cost 字段，案例侧 deriv_notes/
       financials 配对期间年度）；红线只判案例方（裁定 5，目标方红线在 Task 9
       judge_exposure）；source_ids 记案例方数据出处，案例侧无数据 → []（裁定 6）。
     """
-    target_id = target.get("company_id") or "NA"
+    target_id = _bare_id(target.get("company_id"))
     case_id = case_company.get("company_id") or "NA"
     period = target.get("period") or target.get("as_of") or "NA"
-    match_id = f"M-{target_id}-REF-{case_id}-{period}"
+    match_id = f"M-{target_id}-REF-{_bare_id(case_company.get('company_id'))}-{period}"
 
     gate_result = gate(target, case_company)
     if gate_result != "PASS":
@@ -482,7 +502,6 @@ def score_match(target: dict, case_company: dict, store: dict) -> dict:
     case_src = [f"companies:{case_id}"] if case_company.get("company_id") else []
 
     scores: dict[str, float | None] = {}
-    presence: dict[str, float | None] = {}
     indicator_values: dict[str, dict] = {}
     for code in _ALL_CODES:
         if code == "A3":
@@ -523,7 +542,6 @@ def score_match(target: dict, case_company: dict, store: dict) -> dict:
             src = list(case_src) if c is not None else []
 
         scores[code] = s
-        presence[code] = 1.0 if (t is not None or c is not None) else None
         indicator_values[code] = {"target": t, "case": c, "s": s, "source_ids": src}
 
     dimension_scores = {dim: dim_score(scores, BETAS[dim]) for dim in WEIGHTS}
@@ -545,7 +563,7 @@ def score_match(target: dict, case_company: dict, store: dict) -> dict:
     return {"match_id": match_id, "gate_result": gate_result,
             "total_score": total_score,
             "band": band,
-            "coverage": coverage_of(presence, _ALL_BETAS),
+            "coverage": coverage_of(scores, _ALL_BETAS),
             "indicator_values": indicator_values,
             "dimension_scores": dimension_scores,
             "red_line_status": red_line,

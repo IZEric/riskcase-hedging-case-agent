@@ -115,8 +115,13 @@ def test_partial_computable_untouched_is_unknown():
 # ---------------------------------------------------------------------------
 
 def _target():
+    # notional/cost 三字段系 user-provided 目标侧字段，形态对齐 Task 9
+    # CompanyForm（计划 fixture 缺陷修正：控制器 2026-12-01 裁定 A——该三项
+    # 是企业填表必填项，真实演示输入必然携带；缺它们则目标侧 C1/C2 不可现算）
     return {"company_id": "300207.SZ", "commodity": "碳酸锂",
             "direction_code": "INPUT_COST", "period": "2025",
+            "notional_end_100m": 5.0, "notional_purchased_100m": 20.0,
+            "cost_total_100m": 120.0,
             "indicators": {"A4": "主原料", "B1": 0.35, "B2": 130.0, "B3": "混合",
                            "C3": 0.85, "C4_years_disclosed": 3, "C4_years_required": 3,
                            "D1": 0.58, "D2": 0.10, "D3": 0.05,
@@ -126,7 +131,13 @@ def test_score_match_demo_path(store):
     case = next(c for c in store["companies"] if c["company_id"] == "301358.SZ")
     m = score_match(_target(), case, store)
     assert m["gate_result"] == "PASS"
-    assert m["coverage"] == pytest.approx(0.88, abs=0.01)  # A3 缺失：4.4/5.0
+    # 原 0.88（4.4/5.0，仅 A3 缺）系计划双重假设失真：①假设裕能指标全有值，
+    # 真实转录 B1/B3/C3 为 null；②计划 fixture 漏目标侧 notional/cost 三字段。
+    # 按方案 §4.6 严格口径（两侧都有值才参与 coverage）+ 控制器裁定 A 补齐
+    # fixture 后实算 3.45/5.0 = 0.69（方案 > 计划锚点，仿 Task 3 的 0.75 修正先例）
+    assert m["coverage"] == pytest.approx(0.69, abs=0.01)
+    # 补齐 C1/C2 后 C 维满员（C1 s=0.8820、C2 s=0.7787、C4 s=1.0），总分实算修正
+    assert m["total_score"] == pytest.approx(0.7603, abs=1e-4)
     assert m["red_line_status"] == "hit"                    # 裕能 C1 0.4%
     assert m["action"] == "反面教材，进 case_records 首位"
     assert m["indicator_values"]["C1"]["source_ids"]        # 每指标带出处
@@ -149,7 +160,9 @@ def test_score_match_wanrun_null_notional_degrades(store):
     assert m["indicator_values"]["C1"]["s"] is None   # 名义金额全 null → 不可现算
     assert m["indicator_values"]["C2"]["s"] is None
     assert m["red_line_status"] == "unknown"          # 无可算年度 → fail-closed unknown
-    assert m["coverage"] < 0.88                       # 缺口如实：coverage 低于裕能配对
+    # 严格口径实算：1.75/5.0 = 0.35（案例侧 B1/B3/C3/E1—E3 null + notional 全
+    # null，仅 A4/B2/C4/D 维两侧有值）——缺口如实，低于裕能配对
+    assert m["coverage"] == pytest.approx(0.35, abs=0.01)
 
 def test_band_thresholds_pinned():
     # 分档阈值是登记参数（方案 §4.7）：S ≥ 0.75 高 / 0.55–0.75 中 /
