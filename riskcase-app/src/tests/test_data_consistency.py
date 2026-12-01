@@ -20,3 +20,14 @@ def test_wanrun_2023_notes_not_applicable(store):
     recs = [r for r in store["deriv_notes"] if r["company_id"] == "688275.SH"]
     y2023 = [r for r in recs if r["year"] == 2023]
     assert y2023 and (y2023[0]["note"].find("不适用") >= 0 or y2023[0]["zero_disclosed"])
+
+def test_unique_keys(store):
+    # 唯一性回归护栏：companies.json 曾因转录脚本幂等 bug 重复 4 份而测试未红
+    assert len({c["company_id"] for c in store["companies"]}) == len(store["companies"]), "companies 存在重复 company_id"
+    for table, keyfn in (
+        ("financials", lambda r: (r["company_id"], r["year"])),
+        ("deriv_notes", lambda r: (r["company_id"], r["year"])),
+        ("announcements", lambda r: (r["company_id"], r["filename"])),
+    ):
+        keys = [keyfn(r) for r in store[table]]
+        assert len(set(keys)) == len(keys), f"{table} 存在重复键 {keyfn}"
