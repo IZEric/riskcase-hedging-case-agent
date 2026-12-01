@@ -218,9 +218,10 @@ def test_gate_rules():
     assert gate(t, {"commodity": "碳酸锂", "direction_code": "OUTPUT_REVENUE"}) == "G2_FAIL"
 
 def test_missing_indicator_reweights():
-    # C 维：C1 缺失，C2=0.5(β0.3)、C3=1.0(β0.15)、C4=1.0(β0.15) → (0.15+0.15)/(0.3+0.15+0.15)=0.5
+    # C 维：C1 缺失，C2=0.5(β0.3)、C3=1.0(β0.15)、C4=1.0(β0.15)
+    # → (0.3×0.5 + 0.15×1.0 + 0.15×1.0)/(0.3+0.15+0.15) = 0.45/0.6 = 0.75（2026-12-01 修正：原 0.5 系计划算术错误）
     s = dim_score({"C1": None, "C2": 0.5, "C3": 1.0, "C4": 1.0}, BETAS["C"])
-    assert s == pytest.approx(0.5)
+    assert s == pytest.approx(0.75)
 
 def test_zero_denominator_coverage_zero():
     assert coverage_of({"C1": None}, BETAS["C"]) == 0.0
