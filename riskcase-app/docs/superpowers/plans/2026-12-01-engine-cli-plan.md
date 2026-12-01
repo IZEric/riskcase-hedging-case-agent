@@ -386,9 +386,7 @@ def test_check_numbers_flags_fabricated():
 - [ ] **Step 1: 前置环境**
 
 ```bash
-ollama --version            # 未安装：官网装 Ollama Windows 版
-ollama pull qwen3-embedding:0.6b
-ollama list                 # 应见 qwen3-embedding:0.6b
+ollama list                 # 应见 bge-m3:latest（负责人 2026-12-01 指定，已安装）
 pip install chromadb        # requirements.txt 已含
 ```
 
@@ -408,7 +406,7 @@ def test_scanned_pdf_becomes_gap(monkeypatch):
 ```
 
 - [ ] **Step 3: Run** → FAIL
-- [ ] **Step 4: Implement**（`_extract_text` 用 pdfplumber 逐页拼接；嵌入用 `ollama.Client().embeddings(model="qwen3-embedding:0.6b", prompt=text)`，断言返回维度 1024）
+- [ ] **Step 4: Implement**（`_extract_text` 用 pdfplumber 逐页拼接；嵌入用 `ollama.Client().embeddings(model="bge-m3:latest", prompt=text)`，断言返回维度 1024；ollama.exe 在 `%LOCALAPPDATA%\Programs\Ollama\`，Git Bash PATH 不含，必要时全路径调用）
 - [ ] **Step 5: Run** → PASS
 - [ ] **Step 6: 真实语料入库（手动步骤，结果可查）**
 

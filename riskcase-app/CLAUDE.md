@@ -12,7 +12,7 @@
 - 后端：Python 引擎（src/lib/，无框架依赖）+ Next.js API Routes 桥接（桥接方式实现时定：API 路由直调 Python 进程，或 Python 起 FastAPI 服务）
 - LLM：DeepSeek `deepseek-chat`（OpenAI 兼容协议，api.deepseek.com）
 - 检索：两路并行——结构化问题（指标/覆盖率/行情/相似度）走规则检索（关键词 + 表定位）；文本问题（公告/制度原文）走向量召回。向量只决定哪些文本块进上下文，不进任何评分
-- 嵌入：Ollama qwen3-embedding:0.6b，1024 维，本地运行（数据不出网）；向量库 ChromaDB 本地持久化
+- 嵌入：Ollama bge-m3:latest，1024 维，本地运行（数据不出网；2026-12-01 由负责人指定换用，原定 qwen3-embedding）；向量库 ChromaDB 本地持久化
 - 分块：512 tokens、50 tokens 重叠；每块带 company_id、公告文件名、页码区间
 - 存储：data/ 下 JSON 文件，暂不使用数据库；对接基座时换 MongoDB
 - 测试：pytest

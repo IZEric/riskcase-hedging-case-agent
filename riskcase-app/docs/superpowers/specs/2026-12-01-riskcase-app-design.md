@@ -39,7 +39,7 @@ Week13 课程交付物：把 RiskCase 风险案例能力做成**可演示的 Web
 | 项 | 决定 |
 | --- | --- |
 | 问答 LLM | DeepSeek `deepseek-chat`，temperature=0，OpenAI 兼容协议；DeepSeek 无嵌入 API |
-| 嵌入 | Ollama `qwen3-embedding:0.6b`，1024 维，本地运行（数据不出网） |
+| 嵌入 | Ollama `bge-m3:latest`，1024 维，本地运行（数据不出网；2026-12-01 负责人指定换用） |
 | 向量库 | ChromaDB 本地持久化（`vector_store/`，不入 Git，可重建） |
 | 分块 | 512 tokens、50 重叠；块元数据带 company_id、文件名、页码区间 |
 | 前端 | Next.js 15 + Tailwind CSS + shadcn/ui |
