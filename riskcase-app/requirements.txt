@@ -1,0 +1,6 @@
+openai
+pydantic
+pytest
+chromadb
+ollama
+pdfplumber

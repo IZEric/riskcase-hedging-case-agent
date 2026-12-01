@@ -1,0 +1,23 @@
+# Node / Next.js
+node_modules/
+.next/
+out/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# 环境与密钥
+.env
+.env*.local
+
+# 数据（团队提供，不进 Git；生成逻辑可重建的除外）
+data/*
+!data/.gitkeep
+
+# 向量库（可由 ingest 重建）
+vector_store/
+
+# 运行产物
+logs/
