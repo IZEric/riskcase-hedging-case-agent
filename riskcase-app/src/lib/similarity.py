@@ -57,11 +57,16 @@ def gate(target: dict, case: dict) -> str:
 
     G1 商品同链：v1 按 commodity 字符串判等（产业链扩展是二期）。
     G2 方向同侧：v1 按"主要腿"direction_code 判等（已登记版本变更）。
-    先判 G1 再判 G2；两侧任一缺失视为不同，判 FAIL（缺失不放行）。
+    先判 G1 再判 G2；任一侧缺失视为不同，判 FAIL（缺失不放行，
+    fail-closed：G1/G2 一票否决，未知不得默认为允许——含两侧同缺）。
     """
-    if target.get("commodity") != case.get("commodity"):
+    g1_t = target.get("commodity")
+    g1_c = case.get("commodity")
+    if g1_t is None or g1_c is None or g1_t != g1_c:
         return "G1_FAIL"
-    if target.get("direction_code") != case.get("direction_code"):
+    g2_t = target.get("direction_code")
+    g2_c = case.get("direction_code")
+    if g2_t is None or g2_c is None or g2_t != g2_c:
         return "G2_FAIL"
     return "PASS"
 

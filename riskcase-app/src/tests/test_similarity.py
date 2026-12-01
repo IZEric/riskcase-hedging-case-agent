@@ -20,6 +20,14 @@ def test_gate_rules():
     assert gate(t, {"commodity": "铜", "direction_code": "INPUT_COST"}) == "G1_FAIL"
     assert gate(t, {"commodity": "碳酸锂", "direction_code": "OUTPUT_REVENUE"}) == "G2_FAIL"
 
+def test_gate_missing_is_fail_closed():
+    # fail-closed：任一侧缺失即拦截；两侧同缺不得因 None==None 放行（审查 Important，控制器裁定）
+    t = {"commodity": "碳酸锂", "direction_code": "INPUT_COST"}
+    assert gate({}, {}) == "G1_FAIL"  # 两侧全缺 → 首门 G1 拦截
+    assert gate(t, {"direction_code": "INPUT_COST"}) == "G1_FAIL"  # 案例侧 commodity 缺失
+    assert gate({"direction_code": "INPUT_COST"}, t) == "G1_FAIL"  # 目标侧 commodity 缺失
+    assert gate({"commodity": "碳酸锂"}, {"commodity": "碳酸锂"}) == "G2_FAIL"  # direction_code 缺失
+
 def test_missing_indicator_reweights():
     # C 维：C1 缺失，C2=0.5(β0.3)、C3=1.0(β0.15)、C4=1.0(β0.15)
     # → (0.3×0.5 + 0.15×1.0 + 0.15×1.0)/(0.3+0.15+0.15) = 0.45/0.6 = 0.75
