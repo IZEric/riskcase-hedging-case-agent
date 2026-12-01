@@ -11,6 +11,10 @@
   G2 方向门槛 v1 按"主要腿"判等 direction_code（负责人 2026-12-01 批准登记）；
   G1 商品同链 v1 按字符串判等（产业链扩展为二期）。
   D_SCALE 的"运行期取案例库极差、极差 0 回退"接线在 Task 5，本模块只给常量与回退值。
+- v2（2026-12-01，Task 4）：追加红线常量 RED_LINES 与红线判定、采纳矩阵
+  （red_line_status / adoption_action，方案 §4.4 红线四线值）。
+  红线为定性结论、fail-closed：DEMO_ASSUMPTION 年度记录直接整体 unknown
+  （仿真数据不得驱动红线结论，控制器 2026-12-01 裁定）。
 """
 
 import math
@@ -144,3 +148,73 @@ def dim_score(scores: dict[str, float | None], betas: dict[str, float]) -> float
     if beta_sum == 0:
         return None
     return weighted / beta_sum
+
+
+# ---------------------------------------------------------------------------
+# 红线状态与采纳矩阵（方案 §4.4 红线四线值；改动须登记版本）
+# ---------------------------------------------------------------------------
+
+# 红线四线：C1 < 1% 或 C2 < 2% 为低配；C1 > 150% 或 C2 > 300% 为超配。
+# 严格不等式：恰好等于红线值归 clear 侧（比较前 round(v, 4)）。
+RED_LINES = {"c1_low": 0.01, "c2_low": 0.02, "c1_high": 1.50, "c2_high": 3.00}
+
+
+def red_line_status(yearly: list[dict]) -> str:
+    """红线判定，返回 "hit" / "clear" / "unknown"。
+
+    条目结构：{year, c1, c2, zero_disclosed, source_type}，逐年判定，跨年汇总。
+
+    判定顺序（控制器 2026-12-01 裁定）：
+    1. 仿真拒绝（最优先）：任一条目 source_type == "DEMO_ASSUMPTION" →
+       直接整体 unknown。红线是定性结论，fail-closed，仿真数据不得驱动
+       红线结论（与 coverage 允许仿真参与不同）。
+    2. 真实零与缺失严格分离：zero_disclosed=True → 该年披露零持仓，
+       c1/c2 的 None 按 0 计（0 < 1% 触低配线 → hit 路径）；
+       c1 或 c2 为 None 且未声明零持仓 → 该年无法判定，记 unknown 贡献
+       （缺失不按 0 计，对齐 §4.6 不插补纪律）。
+    3. 任一年四线任触 → 整体 hit（跨年：任一年触线即整体 hit）。
+    4. 有 unknown 贡献且未触线 → unknown；全部年度可算且四线未触 → clear。
+
+    边界：比较前 round(v, 4)，严格不等式（恰好 1%/2%/150%/300% 归 clear 侧）。
+    """
+    unknown_contrib = False
+    for rec in yearly:
+        if rec.get("source_type") == "DEMO_ASSUMPTION":
+            return "unknown"
+        c1 = rec.get("c1")
+        c2 = rec.get("c2")
+        if rec.get("zero_disclosed"):
+            # 真实零：披露零持仓，None 按 0 计（hit 路径），不是缺失
+            if c1 is None:
+                c1 = 0.0
+            if c2 is None:
+                c2 = 0.0
+        elif c1 is None or c2 is None:
+            unknown_contrib = True
+            continue
+        c1 = round(c1, 4)
+        c2 = round(c2, 4)
+        if (c1 < RED_LINES["c1_low"] or c2 < RED_LINES["c2_low"]
+                or c1 > RED_LINES["c1_high"] or c2 > RED_LINES["c2_high"]):
+            return "hit"
+    if unknown_contrib:
+        return "unknown"
+    return "clear"
+
+
+def adoption_action(band: str, red_line: str) -> str:
+    """采纳矩阵：相似度分档 × 红线状态 → 采纳建议。
+
+    高/中相似 × hit    → 反面教材，进 case_records 首位
+    高/中相似 × clear  → 正面参考，进 case_records
+    高/中相似 × unknown → 进 case_records，transfer_boundary 注明质量未定级
+    低相似             → 行业背景参考（不看红线）
+    （S < 0.35 出局在门槛/分档层处理，不进本矩阵——Task 5 接线。）
+    """
+    if band == "低相似":
+        return "行业背景参考"
+    if red_line == "hit":
+        return "反面教材，进 case_records 首位"
+    if red_line == "clear":
+        return "正面参考，进 case_records"
+    return "进 case_records，transfer_boundary 注明质量未定级"

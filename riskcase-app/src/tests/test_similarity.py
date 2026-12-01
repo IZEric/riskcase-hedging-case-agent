@@ -3,7 +3,8 @@ import math
 
 import pytest
 from src.lib.similarity import (gate, norm_numeric, norm_ordinal,
-                                coverage_of, dim_score, WEIGHTS, BETAS)
+                                coverage_of, dim_score, WEIGHTS, BETAS,
+                                RED_LINES, red_line_status, adoption_action)
 
 def test_norm_numeric_anchors():
     assert norm_numeric(0.5, 0.5, 0.3) == 1.0
@@ -40,3 +41,43 @@ def test_zero_denominator_coverage_zero():
 
 def test_weights_pinned():
     assert WEIGHTS == {"A": 0.32, "B": 0.20, "C": 0.28, "D": 0.10, "E": 0.10}
+
+# ---------------------------------------------------------------------------
+# 红线状态与采纳矩阵（Task 4）
+# ---------------------------------------------------------------------------
+
+def test_red_line_rejects_simulated_source():
+    yearly = [{"year": 2025, "c1": 0.5, "c2": 1.0, "zero_disclosed": False,
+               "source_type": "DEMO_ASSUMPTION"}]
+    assert red_line_status(yearly) == "unknown"   # 仿真数据不进红线判定
+
+def test_yu_2025_hit():
+    yearly = [{"year": 2025, "c1": 0.004, "c2": 0.042, "zero_disclosed": False,
+               "source_type": "REAL"}]
+    assert red_line_status(yearly) == "hit"       # C1 0.4% < 1%
+
+def test_wanrun_any_year_hit():
+    yearly = [
+        {"year": 2023, "c1": None, "c2": None, "zero_disclosed": True,  "source_type": "REAL"},
+        {"year": 2024, "c1": 0.14, "c2": 0.60, "zero_disclosed": False, "source_type": "REAL"},
+    ]
+    assert red_line_status(yearly) == "hit"       # 2023 真实零 → 任一年触线整体 hit
+
+def test_boundary_values_are_clear():
+    yearly = [{"year": 2025, "c1": 0.01, "c2": 0.02, "zero_disclosed": False,
+               "source_type": "REAL"}]
+    assert red_line_status(yearly) == "clear"     # 严格不等式，等于红线值归 clear
+
+def test_all_unknown():
+    yearly = [{"year": 2025, "c1": None, "c2": None, "zero_disclosed": False,
+               "source_type": "REAL"}]
+    assert red_line_status(yearly) == "unknown"
+
+def test_adoption_matrix():
+    assert adoption_action("高相似", "hit") == "反面教材，进 case_records 首位"
+    assert adoption_action("中相似", "clear") == "正面参考，进 case_records"
+    assert adoption_action("高相似", "unknown") == "进 case_records，transfer_boundary 注明质量未定级"
+    assert adoption_action("低相似", "clear") == "行业背景参考"
+
+def test_red_lines_pinned():
+    assert RED_LINES == {"c1_low": 0.01, "c2_low": 0.02, "c1_high": 1.50, "c2_high": 3.00}
