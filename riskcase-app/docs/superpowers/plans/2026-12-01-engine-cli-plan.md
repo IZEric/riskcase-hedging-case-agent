@@ -14,7 +14,7 @@
 
 - 所有命令在 `riskcase-app/` 目录下执行；测试命令 `python -m pytest src/tests -v`
 - `temperature` 一律 `0.0`；每次 LLM 调用写台账 `logs/llm_calls.jsonl`（prompt/输出的 SHA-256，不存原文）
-- 密钥只在环境变量 `DEEPSEEK_API_KEY`；不进代码、不进 Git
+- 密钥来源：环境变量 `DEEPSEEK_API_KEY` 优先，缺失时读本机 `riskcase-app/.env`（已 gitignore；llm.py 内置五行解析，不引新依赖）——2026-12-01 变更登记：Windows 下 setx 对已运行进程不生效，.env 保证本会话可用；不进代码、不进 Git
 - `data/`、`logs/`、`vector_store/` 已被 .gitignore 排除——数据文件只靠测试保证正确性，不进版本库；commit 只含 `src/` 代码
 - 相似度参数（不得改动，改动须登记版本）：维度权重 A 0.32 / B 0.20 / C 0.28 / D 0.10 / E 0.10；指标 β：A3 0.6、A4 0.4；B1 0.5、B2 0.2、B3 0.3；C1 0.4、C2 0.3、C3 0.15、C4 0.15；D1/D2/D3 各 1/3；E1 0.4、E2 0.3、E3 0.3。尺度参数过渡值 `d`: C1 0.30、C2 0.50，其余数值型取案例库极差
 - 分档：S ≥ 0.75 高相似；0.55 ≤ S < 0.75 中相似；0.35 ≤ S < 0.55 低相似；S < 0.35 出局。coverage < 0.6 → `INSUFFICIENT_DATA`

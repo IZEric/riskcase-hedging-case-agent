@@ -73,7 +73,7 @@
 3. 引文逐字核验：回答引用的原文片段，归一化（去空白与全半角标点差异）后必须在来源中命中。
 4. 缺口声明：资料没有的数据答"暂无数据"并写入 data_gaps，禁止编造、禁止填 0、禁止插补。
 5. temperature 一律为 0；每次 LLM 调用记录 prompt 与输出的哈希到 logs/llm_calls.jsonl。
-6. API key 只放环境变量 DEEPSEEK_API_KEY，不进代码、不进 Git、不进任何文档。
+6. API key 走环境变量 DEEPSEEK_API_KEY（2026-12-01 起：缺失时读本机 `.env` 兜底，.env 已 gitignore），不进代码、不进 Git、不进任何文档。
 
 ## 数据规范
 
