@@ -5,3 +5,5 @@ tenacity
 chromadb
 ollama
 pdfplumber
+pandas
+openpyxl
