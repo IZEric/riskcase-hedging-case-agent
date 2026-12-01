@@ -1,6 +1,7 @@
 openai
 pydantic
 pytest
+tenacity
 chromadb
 ollama
 pdfplumber
