@@ -15,6 +15,16 @@
   （red_line_status / adoption_action，方案 §4.4 红线四线值）。
   红线为定性结论、fail-closed：DEMO_ASSUMPTION 年度记录直接整体 unknown
   （仿真数据不得驱动红线结论，控制器 2026-12-01 裁定）。
+- v3（2026-12-01，Task 5）：追加单配对编排 score_match、采纳排序 rank_matches、
+  分档 band_of 与运行期 d 值接线 _d_for（方案 §4.5—4.8）。
+  match 级 coverage 口径（控制器 2026-12-01 裁定登记）：coverage 是**配对级
+  数据覆盖**——指标两侧任一侧有值即计入分子，两侧皆无数据才计缺失
+  （锚点 0.88 = 4.4/5.0，v1 仅 A3 两侧皆缺）；指标级打分仍按方案 §4.6-1：
+  任一侧缺失 s=None，维度分内跳过该指标重算 β。与 §4.6-3"仅已算指标计入
+  coverage"字面口径的差异在此显式登记（真实库中裕能 B1/B3/C3 为 null、
+  目标侧常无 notional/cost，仅已算口径下演示配对 coverage=0.55，采纳矩阵
+  无法渲染，与方案 §设计口径"演示配对 coverage 可达阈值"冲突）。
+  A3 v1 恒缺失（无个股日线数据，控制器裁定 2）。
 """
 
 import math
@@ -232,3 +242,343 @@ def adoption_action(band: str, red_line: str) -> str:
     if red_line == "clear":
         return "正面参考，进 case_records"
     return "进 case_records，transfer_boundary 注明质量未定级"
+
+
+# ---------------------------------------------------------------------------
+# 单配对编排与排序（Task 5，方案 §4.5—4.8）
+# ---------------------------------------------------------------------------
+
+# 指标键别名：登记键形态为 companies.json 的 indicators 键（控制器 2026-12-01
+# 裁定 1：target 与 case 两侧键 schema 统一）；v1 同时接受表单短键——锚点
+# fixture 与表单 v1 用短键，Task 9 组装为同构 dict 后短键路径保留兼容。
+# 键存在即返回其值（显式 null 是数据缺口，不落到别名）。
+_INDICATOR_KEYS: dict[str, tuple[str, ...]] = {
+    "A4": ("A4", "A4_lithium_dependence"),
+    "B1": ("B1", "B1_lithium_cost_ratio"),
+    "B2": ("B2", "B2_revenue_100m"),
+    "B3": ("B3", "B3_procurement_mode"),
+    "C3": ("C3", "C3_futures_ratio"),
+    "C4_years_disclosed": ("C4_years_disclosed",),
+    "C4_years_required": ("C4_years_required",),
+    "D1": ("D1", "D1_debt_ratio"),
+    "D2": ("D2", "D2_gross_margin"),
+    "D3": ("D3", "D3_ocf_to_revenue"),
+    "E1": ("E1", "E1_price_percentile"),
+    "E2": ("E2", "E2_vol_percentile"),
+    "E3": ("E3", "E3_basis_rate"),
+}
+
+# 有序等级锚点（方案 §4.4：三级，按表列序映射 1/2/3；|级差| 对称，方向无关）。
+_ORDINAL_ANCHORS: dict[str, dict[str, int]] = {
+    "A4": {"主原料": 1, "辅料之一": 2, "边缘": 3},
+    "B3": {"长协为主": 1, "混合": 2, "散单为主": 3},
+}
+
+# 数值型指标（运行期 d 取案例库极差，控制器裁定 3；C1/C2 不在其列——固定 D_SCALE）。
+_NUMERIC_CODES = ("B1", "B2", "C3", "C4", "D1", "D2", "D3", "E3")
+
+# companies.indicators 缺失时，这些指标可回退到该公司最新年度 financials 同名字段。
+_FIN_FIELD_FOR_D = {"B2": "revenue_100m", "D1": "debt_ratio",
+                    "D2": "gross_margin", "D3": "ocf_to_revenue"}
+
+# 全指标 β（分母恒 5.0，含 A3——A3 恒缺失也是覆盖缺口，不豁免）。
+_ALL_BETAS: dict[str, float] = {}
+for _dim_betas in BETAS.values():
+    _ALL_BETAS.update(_dim_betas)
+
+_ALL_CODES = ("A3", "A4", "B1", "B2", "B3", "C1", "C2", "C3", "C4",
+              "D1", "D2", "D3", "E1", "E2", "E3")
+
+# 出局动作（方案 §4.7 处理列：只留 case_match_results 备查，不出现在输出包）。
+# adoption_matrix 只覆盖高/中/低相似；出局在分档层承接，不进采纳矩阵。
+ACTION_OUT = "出局，仅留 case_match_results 备查"
+
+
+def _get_indicator(indicators, code: str):
+    """按别名序取指标值：键存在即返回（显式 null 保留为 null，不落别名）。"""
+    if not isinstance(indicators, dict):
+        return None
+    for key in _INDICATOR_KEYS.get(code, (code,)):
+        if key in indicators:
+            return indicators[key]
+    return None
+
+
+def _to_level(value, code: str):
+    """等级值 → 数字级次：字符串按锚点表映射，数字直通；未知字符串 → None（不猜）。"""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return value
+    anchors = _ORDINAL_ANCHORS.get(code)
+    if anchors is None:
+        return None
+    return anchors.get(value)
+
+
+def _ratio(numerator, denominator):
+    """覆盖率比值：任一为 None 或分母为 0 → None（不插补、不除零）。"""
+    if numerator is None or denominator is None:
+        return None
+    if denominator == 0:
+        return None
+    return numerator / denominator
+
+
+def _c4_ratio(indicators) -> float | None:
+    """C4 连续性 = 已披露年数 / 要求年数（方案 §4.9 示例口径：3/3 → 1.00）。"""
+    disclosed = _get_indicator(indicators, "C4_years_disclosed")
+    required = _get_indicator(indicators, "C4_years_required")
+    if disclosed is None or required is None or required == 0:
+        return None
+    return disclosed / required
+
+
+def _year_of(value):
+    """期间值 → 年份整数（取前 4 位数字）；取不到 → None。"""
+    if value is None:
+        return None
+    s = str(value)
+    if len(s) >= 4 and s[:4].isdigit():
+        return int(s[:4])
+    return None
+
+
+def _target_c1_c2(target: dict) -> tuple:
+    """目标侧 C1/C2：从其自带 notional/cost 字段现算（表单由 Task 9 组装，可缺）。"""
+    cost = target.get("cost_total_100m")
+    return (_ratio(target.get("notional_end_100m"), cost),
+            _ratio(target.get("notional_purchased_100m"), cost))
+
+
+def _find_row(rows: list, company_id, year):
+    for r in rows:
+        if r.get("company_id") == company_id and r.get("year") == year:
+            return r
+    return None
+
+
+def _case_c1_c2(store: dict, case_id, year) -> tuple:
+    """案例侧 C1/C2（配对期间年度）：deriv_notes.notional / financials.cost 现算。"""
+    deriv = _find_row(store.get("deriv_notes", []), case_id, year) if year else None
+    fin = _find_row(store.get("financials", []), case_id, year) if year else None
+    cost = fin.get("cost_total_100m") if fin else None
+    if deriv is None:
+        return None, None
+    return (_ratio(deriv.get("notional_end_100m"), cost),
+            _ratio(deriv.get("notional_purchased_100m"), cost))
+
+
+def _case_yearly(store: dict, case_id: str) -> list[dict]:
+    """红线年度记录（控制器裁定 5：红线只判案例方）。
+
+    以 deriv_notes 行为锚，联接同年度 financials 的 cost_total_100m：
+    有 notional 的年份给 c1/c2，notional null 的年份 c1/c2=None（万润 2023—2025），
+    不插补。source_type 沿 deriv_notes 行，缺则退财务行。
+    """
+    fin_by_year = {}
+    for r in store.get("financials", []):
+        if r.get("company_id") == case_id:
+            fin_by_year[r.get("year")] = r
+    yearly: list[dict] = []
+    for r in store.get("deriv_notes", []):
+        if r.get("company_id") != case_id:
+            continue
+        fin = fin_by_year.get(r.get("year"))
+        cost = fin.get("cost_total_100m") if fin else None
+        source_type = r.get("source_type")
+        if source_type is None and fin is not None:
+            source_type = fin.get("source_type")
+        yearly.append({
+            "year": r.get("year"),
+            "c1": _ratio(r.get("notional_end_100m"), cost),
+            "c2": _ratio(r.get("notional_purchased_100m"), cost),
+            "zero_disclosed": bool(r.get("zero_disclosed")),
+            "source_type": source_type,
+        })
+    return yearly
+
+
+def _d_for(code: str, store: dict) -> float:
+    """数值型指标运行期尺度参数 d：案例库极差（max − min），极差 0 或取不到 → 回退字典。
+
+    控制器裁定 3：值取自 store 的 companies/financials——companies.indicators
+    优先，缺失时 B2/D1—D3 回退该公司最新年度 financials 同名字段。
+    C1/C2 不走此函数（固定 D_SCALE，方案 §4.5 注）。
+    """
+    values: list[float] = []
+    for company in store.get("companies", []):
+        v = _get_indicator(company.get("indicators"), code)
+        if v is None and code in _FIN_FIELD_FOR_D:
+            rows = [r for r in store.get("financials", [])
+                    if r.get("company_id") == company.get("company_id")
+                    and r.get(_FIN_FIELD_FOR_D[code]) is not None]
+            if rows:
+                v = max(rows, key=lambda r: r.get("year") or 0).get(_FIN_FIELD_FOR_D[code])
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            values.append(float(v))
+    if not values:
+        return D_SCALE_FALLBACK[code]
+    spread = max(values) - min(values)
+    if spread <= 0:
+        return D_SCALE_FALLBACK[code]
+    return spread
+
+
+def band_of(s: float) -> str:
+    """总分分档（方案 §4.7，登记参数逐字）：≥0.75 高相似 / ≥0.55 中相似 /
+    ≥0.35 低相似 / <0.35 出局。比较前 round(s, 4)（与红线同一边界纪律）。
+    s 为 None（无任何可算维度）→ 出局（None 不进类型契约，是编排层的缺档语义）。
+    """
+    if s is None:
+        return "出局"
+    v = round(s, 4)
+    if v >= 0.75:
+        return "高相似"
+    if v >= 0.55:
+        return "中相似"
+    if v >= 0.35:
+        return "低相似"
+    return "出局"
+
+
+def score_match(target: dict, case_company: dict, store: dict) -> dict:
+    """单配对编排：硬门槛 → 逐指标归一 → 维度分/总分/分档 → 红线 → 采纳动作。
+
+    返回 {match_id, gate_result, total_score, band, coverage,
+    indicator_values: {code: {target, case, s, source_ids}},
+    dimension_scores: {A..E}, red_line_status, action}；
+    match_id = f"M-{target_id}-REF-{case_id}-{period}"（period 取目标 period/as_of，
+    控制器裁定）。
+
+    口径（v3 版本登记，控制器裁定）：
+    - 指标缺失任一侧 → s=None，维度分跳过重算 β（方案 §4.6-1）；
+    - coverage 为配对级数据覆盖：两侧任一侧有值即计入（v1 仅 A3 两侧皆缺）；
+    - C1/C2 两侧均现算（目标侧自带 notional/cost 字段，案例侧 deriv_notes/
+      financials 配对期间年度）；红线只判案例方（裁定 5，目标方红线在 Task 9
+      judge_exposure）；source_ids 记案例方数据出处，案例侧无数据 → []（裁定 6）。
+    """
+    target_id = target.get("company_id") or "NA"
+    case_id = case_company.get("company_id") or "NA"
+    period = target.get("period") or target.get("as_of") or "NA"
+    match_id = f"M-{target_id}-REF-{case_id}-{period}"
+
+    gate_result = gate(target, case_company)
+    if gate_result != "PASS":
+        # 方案 §4.7：触发 G1/G2 直接出局，不进打分
+        return {"match_id": match_id, "gate_result": gate_result,
+                "total_score": None, "band": "出局", "coverage": 0.0,
+                "indicator_values": {},
+                "dimension_scores": {d: None for d in WEIGHTS},
+                "red_line_status": "unknown", "action": ACTION_OUT}
+
+    red_line = red_line_status(_case_yearly(store, case_id))
+    year = (_year_of(target.get("period")) or _year_of(target.get("as_of"))
+            or _year_of(case_company.get("period")))
+    c1_t, c2_t = _target_c1_c2(target)
+    c1_c, c2_c = _case_c1_c2(store, case_id, year)
+    target_ind = target.get("indicators")
+    case_ind = case_company.get("indicators")
+    case_src = [f"companies:{case_id}"] if case_company.get("company_id") else []
+
+    scores: dict[str, float | None] = {}
+    presence: dict[str, float | None] = {}
+    indicator_values: dict[str, dict] = {}
+    for code in _ALL_CODES:
+        if code == "A3":
+            # 控制器裁定 2：v1 无个股日线数据，A3 恒缺失（相关系数型不接线）
+            t = c = None
+            s = None
+            src: list[str] = []
+        elif code in ("C1", "C2"):
+            t, c = (c1_t, c1_c) if code == "C1" else (c2_t, c2_c)
+            s = norm_numeric(t, c, D_SCALE[code])
+            src = []
+            if year:
+                if _find_row(store.get("deriv_notes", []), case_id, year):
+                    src.append(f"deriv_notes:{case_id}:{year}")
+                if _find_row(store.get("financials", []), case_id, year):
+                    src.append(f"financials:{case_id}:{year}")
+            if c is None:
+                src = []
+        elif code == "C4":
+            t = _c4_ratio(target_ind)
+            c = _c4_ratio(case_ind)
+            s = norm_numeric(t, c, _d_for("C4", store))
+            src = list(case_src) if c is not None else []
+        elif code in _ORDINAL_ANCHORS:
+            t = _get_indicator(target_ind, code)
+            c = _get_indicator(case_ind, code)
+            s = norm_ordinal(_to_level(t, code), _to_level(c, code), 3)
+            src = list(case_src) if c is not None else []
+        elif code in ("E1", "E2"):
+            t = _get_indicator(target_ind, code)
+            c = _get_indicator(case_ind, code)
+            s = norm_percentile(t, c)
+            src = list(case_src) if c is not None else []
+        else:
+            t = _get_indicator(target_ind, code)
+            c = _get_indicator(case_ind, code)
+            s = norm_numeric(t, c, _d_for(code, store))
+            src = list(case_src) if c is not None else []
+
+        scores[code] = s
+        presence[code] = 1.0 if (t is not None or c is not None) else None
+        indicator_values[code] = {"target": t, "case": c, "s": s, "source_ids": src}
+
+    dimension_scores = {dim: dim_score(scores, BETAS[dim]) for dim in WEIGHTS}
+
+    # 总分：维度缺失跳过重算（方案 §4.6-1 缺失跳过口径上推一层；coverage 兜底缺口）
+    weighted = 0.0
+    weight_sum = 0.0
+    for dim, w in WEIGHTS.items():
+        s_dim = dimension_scores.get(dim)
+        if s_dim is None:
+            continue
+        weighted += w * s_dim
+        weight_sum += w
+    total_score = weighted / weight_sum if weight_sum > 0 else None
+
+    band = band_of(total_score)
+    action = ACTION_OUT if band == "出局" else adoption_action(band, red_line)
+
+    return {"match_id": match_id, "gate_result": gate_result,
+            "total_score": total_score,
+            "band": band,
+            "coverage": coverage_of(presence, _ALL_BETAS),
+            "indicator_values": indicator_values,
+            "dimension_scores": dimension_scores,
+            "red_line_status": red_line,
+            "action": action}
+
+
+def _action_tier(action) -> int:
+    """采纳排序层级（方案 §4.7 采纳矩阵 + §4.8 排序）：反面教材 0 <
+    正面参考/未定级 1 < 行业背景/出局 2。"""
+    if isinstance(action, str) and action.startswith("反面教材"):
+        return 0
+    if isinstance(action, str) and (action.startswith("正面参考")
+                                    or action.startswith("进 case_records")):
+        return 1
+    return 2
+
+
+def rank_matches(matches: list[dict]) -> list[dict]:
+    """采纳排序：coverage < 0.6 的标 insufficient=True 尾置（保留原相对序）；
+    其余按 反面教材 > 正面参考/未定级 > 行业背景 排序，同级 total_score 降序
+    （None 最后），同级同级保持稳定。insufficient 的只尾置不排序——它们不出
+    case_records（方案 §4.6-4），只在输出包备查。
+    """
+    kept: list[dict] = []
+    thin: list[dict] = []
+    for m in matches:
+        cov = m.get("coverage")
+        if cov is None or cov < 0.6:
+            m["insufficient"] = True   # 原地标注（锚点断言 ranked[-1] is m_thin）
+            thin.append(m)
+        else:
+            kept.append(m)
+    kept.sort(key=lambda m: (_action_tier(m.get("action")),
+                             -(m["total_score"] if m.get("total_score") is not None
+                               else float("-inf"))))
+    return kept + thin

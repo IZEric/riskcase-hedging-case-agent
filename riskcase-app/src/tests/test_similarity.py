@@ -4,7 +4,8 @@ import math
 import pytest
 from src.lib.similarity import (gate, norm_numeric, norm_ordinal,
                                 coverage_of, dim_score, WEIGHTS, BETAS,
-                                RED_LINES, red_line_status, adoption_action)
+                                RED_LINES, red_line_status, adoption_action,
+                                score_match, rank_matches, band_of)
 
 def test_norm_numeric_anchors():
     assert norm_numeric(0.5, 0.5, 0.3) == 1.0
@@ -108,3 +109,55 @@ def test_partial_computable_untouched_is_unknown():
     yearly = [{"year": 2024, "c1": None, "c2": 0.5, "zero_disclosed": False,
                "source_type": "REAL"}]
     assert red_line_status(yearly) == "unknown"
+
+# ---------------------------------------------------------------------------
+# 单配对编排与排序（Task 5）
+# ---------------------------------------------------------------------------
+
+def _target():
+    return {"company_id": "300207.SZ", "commodity": "碳酸锂",
+            "direction_code": "INPUT_COST", "period": "2025",
+            "indicators": {"A4": "主原料", "B1": 0.35, "B2": 130.0, "B3": "混合",
+                           "C3": 0.85, "C4_years_disclosed": 3, "C4_years_required": 3,
+                           "D1": 0.58, "D2": 0.10, "D3": 0.05,
+                           "E1": 0.40, "E2": 0.54, "E3": -0.05}}
+
+def test_score_match_demo_path(store):
+    case = next(c for c in store["companies"] if c["company_id"] == "301358.SZ")
+    m = score_match(_target(), case, store)
+    assert m["gate_result"] == "PASS"
+    assert m["coverage"] == pytest.approx(0.88, abs=0.01)  # A3 缺失：4.4/5.0
+    assert m["red_line_status"] == "hit"                    # 裕能 C1 0.4%
+    assert m["action"] == "反面教材，进 case_records 首位"
+    assert m["indicator_values"]["C1"]["source_ids"]        # 每指标带出处
+
+def test_rank_matches_order():
+    m_bad  = {"action": "正面参考，进 case_records",       "band": "中相似", "total_score": 0.70, "coverage": 0.9}
+    m_worse = {"action": "反面教材，进 case_records 首位",  "band": "高相似", "total_score": 0.80, "coverage": 0.9}
+    m_thin = {"action": "正面参考，进 case_records",       "band": "高相似", "total_score": 0.80, "coverage": 0.5}
+    ranked = rank_matches([m_bad, m_thin, m_worse])
+    assert ranked[0]["action"].startswith("反面教材")       # 反面教材置首
+    assert ranked[-1] is m_thin and ranked[-1]["insufficient"] is True  # coverage 不足尾置
+
+def test_score_match_wanrun_null_notional_degrades(store):
+    # 控制器裁定 4：万润 notional 全 null（真实数据缺口）→ C1/C2 s=None、
+    # coverage 降、红线 unknown——"万润数据不足以定级"预案的实现路径；
+    # 缺口如实，禁止插补
+    case = next(c for c in store["companies"] if c["company_id"] == "688275.SH")
+    m = score_match(_target(), case, store)
+    assert m["gate_result"] == "PASS"
+    assert m["indicator_values"]["C1"]["s"] is None   # 名义金额全 null → 不可现算
+    assert m["indicator_values"]["C2"]["s"] is None
+    assert m["red_line_status"] == "unknown"          # 无可算年度 → fail-closed unknown
+    assert m["coverage"] < 0.88                       # 缺口如实：coverage 低于裕能配对
+
+def test_band_thresholds_pinned():
+    # 分档阈值是登记参数（方案 §4.7）：S ≥ 0.75 高 / 0.55–0.75 中 /
+    # 0.35–0.55 低（仅行业背景）/ < 0.35 出局
+    assert band_of(0.75) == "高相似"
+    assert band_of(0.7499) == "中相似"
+    assert band_of(0.55) == "中相似"
+    assert band_of(0.5499) == "低相似"
+    assert band_of(0.35) == "低相似"
+    assert band_of(0.3499) == "出局"
+    assert band_of(0.80) == "高相似"
