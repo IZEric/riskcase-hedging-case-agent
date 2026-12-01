@@ -128,7 +128,16 @@ def ingest_all(pdf_dir_by_company: dict[str, str]) -> dict:
     import chromadb  # 延迟导入：纯函数测试无需加载向量库
 
     client = chromadb.PersistentClient(path=VECTOR_STORE_DIR)
-    collection = client.get_or_create_collection(COLLECTION_NAME)
+    collection = client.get_or_create_collection(
+        COLLECTION_NAME,
+        metadata={"hnsw:space": "cosine"},  # bge-m3 官方用法即归一化余弦；L2 对未归一化向量排序会错位
+    )
+    if (collection.metadata or {}).get("hnsw:space") != "cosine":
+        # get_or_create 对已存在的库不改空间：旧 L2 库残留会让距离语义错位，宁可报错让人工重建
+        raise RuntimeError(
+            f"collection '{COLLECTION_NAME}' 向量空间非 cosine（metadata={collection.metadata}），"
+            f"请删除 {VECTOR_STORE_DIR} 下的旧库后重跑 ingest_all 重建"
+        )
 
     indexed = 0
     gaps: list[dict] = []

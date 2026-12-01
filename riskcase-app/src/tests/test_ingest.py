@@ -55,6 +55,7 @@ def test_embedding_dim_1024():
 class FakeCollection:
     def __init__(self, upserts):
         self._upserts = upserts
+        self.metadata: dict | None = None
 
     def upsert(self, ids, embeddings, documents, metadatas):
         self._upserts.append((list(ids), list(metadatas)))
@@ -67,15 +68,25 @@ def test_ingest_all_claims_own_company_files_only(monkeypatch, tmp_path):
     monkeypatch.setattr("src.lib.ingest._extract_text", lambda p: "字" * 1300)
     monkeypatch.setattr("src.lib.ingest.embed_text", lambda t: [0.0] * 1024)
     upserts: list = []
+    create_kwargs: dict = {}
+
+    def fake_get_or_create(name, metadata=None):
+        create_kwargs["name"] = name
+        create_kwargs["metadata"] = metadata
+        col = FakeCollection(upserts)
+        col.metadata = metadata  # ingest_all 建库后校验 hnsw:space
+        return col
+
     fake_chromadb = types.SimpleNamespace(
         PersistentClient=lambda path: types.SimpleNamespace(
-            get_or_create_collection=lambda name: FakeCollection(upserts)
+            get_or_create_collection=fake_get_or_create
         )
     )
     monkeypatch.setitem(sys.modules, "chromadb", fake_chromadb)
 
     r1 = ingest_all({"301358.SZ": str(tmp_path), "688275.SH": str(tmp_path)})
     assert r1["indexed"] == 6  # 每份 PDF 1300 字 → 3 块，两公司各 1 份
+    assert create_kwargs["metadata"] == {"hnsw:space": "cosine"}  # bge-m3 用余弦空间，不用默认 L2
     companies = {m["company_id"] for _, ms in upserts for m in ms}
     assert companies == {"301358.SZ", "688275.SH"}  # 002709_c.pdf 未被任何映射认领
     assert all(m["chunk_id"].startswith(f'{m["company_id"]}:') for _, ms in upserts for m in ms)
