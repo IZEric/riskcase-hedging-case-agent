@@ -12,18 +12,26 @@ cost_total_100m），不落库。每条数值记录必须带 source_ids（文件
 import json
 from pathlib import Path
 
-TABLES = ("companies", "financials", "deriv_notes", "announcements", "match_results")
+TABLES = ("companies", "financials", "deriv_notes", "announcements",
+          "match_results", "market_reference")
 
 
 def load_all(data_dir: str = "data") -> dict:
-    """逐文件装载案例库；缺文件给空列表，不报错。"""
+    """逐文件装载案例库；缺文件给空列表，不报错。
+
+    两种文件形态（Task 9 修复轮，控制器裁定 1）：行表（companies 等）带同名
+    包裹键，取键下列表；单例表（market_reference）是平面对象，整体入 store。
+    """
     base = Path(data_dir)
     store: dict = {}
     for table in TABLES:
         path = base / f"{table}.json"
         if path.exists():
             payload = json.loads(path.read_text(encoding="utf-8"))
-            store[table] = payload.get(table, [])
+            if isinstance(payload, dict) and table in payload:
+                store[table] = payload[table]
+            else:
+                store[table] = payload
         else:
             store[table] = []
     return store

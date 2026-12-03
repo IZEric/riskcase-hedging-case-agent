@@ -96,7 +96,9 @@ def test_judge_exposure_redline_unknown_when_notional_missing():
 
 
 def test_judge_exposure_target_is_task5_shape():
-    # 同构 _target()：C1/C2 现算源三字段原样进 dict，E 维置 None（裁定 1/3）
+    # 同构 _target()：C1/C2 现算源三字段原样进 dict；E 维此处为 None——
+    # judge_exposure 无 store 形参，E 是市场共享状态，注入在 run_analysis
+    # 从 market_reference 完成（v2 裁定 1，见 test_run_analysis_injects_market_e）
     t = judge_exposure(CompanyForm(**base_form()))["target"]
     assert t["commodity"] == "碳酸锂"
     assert t["direction_code"] == "INPUT_COST"
@@ -173,16 +175,38 @@ def test_split_matches_follows_task5_trio(store):
     assert "INSUFFICIENT_DATA" in thin["reason"]
 
 
-def test_run_analysis_form_run_barriers_insufficient_from_referenceable(store):
-    # 表单形态 target（E 维 None，裁定 1）：全库配对 coverage < 0.6 →
-    # 无未定级/正面案例晋级可参照列（方案 §4.6-4 fail-closed）；
-    # 反面教材仍进 not_referenceable（警示方向 fail-safe）
+def test_run_analysis_injects_market_e(store):
+    # v2 裁定 1：E 维是市场共享状态（方案 §4.4），表单无 E 字段，由系统从
+    # market_reference 注入目标侧——匹配 coverage 不因表单缺 E 而降级
     r = run_analysis(CompanyForm(**base_form()), store,
                      llm=lambda m, **kw: "若参照裕能，则关注低配红线。")
-    assert [e["company_id"] for e in r["referenceable"]] == []
+    cov = {m["match_id"]: m["coverage"] for m in r["matches"]}
+    # 欣旺达×裕能实算 3.45/5.0 = 0.69（E 参与、裕能 B1/B3/C3 null 依旧如实降级；
+    # v1 锚点 0.49 系把 E 维当表单缺口，控制器 2026-12-03 裁定 1 修正）
+    assert cov["M-300207-REF-301358-2025"] == pytest.approx(0.69, abs=0.01)
+    assert cov["M-300207-REF-301358-2025"] >= 0.6
+    assert cov["M-300207-REF-300769-2025"] >= 0.6
+    # 万润 notional 全 null 维持 INSUFFICIENT，缺口如实
+    assert cov["M-300207-REF-688275-2025"] == pytest.approx(0.35, abs=0.01)
+    # 注入随 exposure 返回（含 provenance），target.indicators 已带 E 值
+    assert r["exposure"]["target"]["indicators"]["E1"] == 0.186
+    assert r["exposure"]["target"]["indicators"]["E3"] == -0.04
+    assert r["exposure"]["market_reference"]["source_type"] == "REAL"
+    assert not any("E 维" in g and "未收集" in g for g in r["data_gaps"])
+
+
+def test_run_analysis_form_run_restores_task5_trio(store):
+    # E 注入后的表单形态 run 恢复 Task 5 实测三分流（coverage 0.69/0.35/0.74）：
+    # 裕能 hit → not_referenceable；德方 unknown 未定级（0.74 ≥ 0.6）→
+    # referenceable；万润 INSUFFICIENT → 不入两列（background 备查）
+    r = run_analysis(CompanyForm(**base_form()), store,
+                     llm=lambda m, **kw: "若参照裕能，则关注低配红线。")
     assert [e["company_id"] for e in r["not_referenceable"]] == ["301358.SZ"]
-    bg = [e["company_id"] for e in r["background"]]
-    assert "688275.SH" in bg and "300769.SZ" in bg
+    assert [e["company_id"] for e in r["referenceable"]] == ["300769.SZ"]
+    two_cols = [e["company_id"] for e in r["referenceable"]
+                + r["not_referenceable"]]
+    assert "688275.SH" not in two_cols
+    assert "688275.SH" in [e["company_id"] for e in r["background"]]
 
 
 # ---------------------------------------------------------------------------

@@ -37,14 +37,24 @@ verify.check_numbers 校验，未核验数字尾部标注、不删正文。
      出局（G1/G2 拦截或 band < 0.35）不进任何列，仅留 matches 备查。
      每条带 {company_id, company_name, band, total_score, red_line_status,
      action, reason}，reason 为 action 与红线明细的确定性字符串拼接，不过 LLM。
-  6. E 维表单没有 → E1/E2/E3 置 None（coverage 自动降，缺失不插补）；
-     commodity 固定 "碳酸锂"（表单无商品字段，lithium_dependence 必填即
+  6. commodity 固定 "碳酸锂"（表单无商品字段，lithium_dependence 必填即
      声明锂敞口，v1 案例库全部为碳酸锂；G1 v1 字符串判等，产业链扩展二期）。
-  已知后果（如实登记）：表单形态 target 的 E 维恒缺，v1 三家配对 coverage
-  实算 裕能 0.49 / 万润 0.35 / 德方 0.54，全部 < 0.6 → 未定级/正面一律不
-  晋级 referenceable，反面教材照常进 not_referenceable，其余入 background
-  备查；Task 5 实测三态（E 齐备：0.69/0.35/0.74）由 split_matches 用
-  test_analyze.py 的 E 齐备 matches 钉住。
+  已知后果（v1 如实登记，v2 修复）：v1 把 E 维当作"表单没有的数据"置 None，
+  三家配对 coverage 实算 0.49/0.35/0.54 全部 < 0.6，未定级/正面一律不得晋级
+  referenceable——控制器 2026-12-03 裁定 1 判定根因：E 维是市场共享状态
+  （方案 §4.4：E1/E2 为目标基准日行情分位、E3 两家共用同一条基差），企业
+  用户不可能自报，目标侧应由系统注入，不是缺口，见 v2。
+- v2（2026-12-03，Task 9 修复轮）：目标侧 E 维从共享行情参考注入
+  （控制器 2026-12-03 裁定 1）。run_analysis 从 store["market_reference"]
+  （data/market_reference.json，单例表，data_store TABLES 追加该键）把
+  E1_price_percentile/E2_vol_percentile/E3_basis_rate 注入 target.indicators
+  的 E1/E2/E3（短键）；judge_exposure（无 store 形参）保持 E=None，注入在
+  run_analysis 原地完成并随 exposure 返回；market_reference 缺文件或缺值时
+  才记 data_gaps（fail-honest），E 维不再默认算缺口。实算恢复：欣旺达×裕能
+  3.45/5.0 = 0.69（反面教材渲染，B1/B3/C3 null 依旧如实降级）、欣旺达×德方
+  3.7/5.0 = 0.74（德方无 deriv_notes 行，案例侧 C1/C2 不可现算，裁定预估的
+  4.4/5.0=0.88 系未扣该项；0.74 ≥ 0.6 → 正面参考恢复）、万润 0.35 维持
+  INSUFFICIENT 不入两列——三分流恢复。
 """
 
 from __future__ import annotations
@@ -159,9 +169,9 @@ def judge_exposure(form: CompanyForm) -> dict:
             "D1": form.debt_ratio,
             "D2": form.gross_margin,
             "D3": form.ocf_to_revenue,
-            "E1": None,   # E 维表单没有（裁定 1）：None 参与 coverage 降级，不插补
-            "E2": None,
-            "E3": None,
+            "E1": None,   # E 维预置 None（v2 裁定 1）：由 run_analysis 从
+            "E2": None,   # market_reference 注入市场共享行情值，不插补、
+            "E3": None,   # 缺参考才降级并记缺口
         },
     }
 
@@ -176,8 +186,8 @@ def judge_exposure(form: CompanyForm) -> dict:
         gaps.append("目标侧期货占比（C3）未填报，置 null")
     if form.hedge_years_disclosed is None:
         gaps.append("目标侧连续套保已披露年数（C4）未填报，置 null")
-    gaps.append("目标侧 E 维指标（E1 价格分位、E2 波动分位、E3 基差率）表单未收集，"
-                "置 null，配对 coverage 相应下降")
+    # E 维不是表单缺口（v2 裁定 1）：E1/E2/E3 是市场共享状态，由 run_analysis
+    # 从 market_reference 注入；注入缺值时才在该处记缺口。
 
     return {"company_id": form.company_id,
             "company_name": form.company_name,
@@ -336,6 +346,46 @@ def build_advice_prompt(analysis: dict) -> str:
 # 数字照读集合与主流程
 # ---------------------------------------------------------------------------
 
+# 目标侧 E 维共享行情参考的注入源键（market_reference 单例表 → 短键）
+_E_MARKET_KEYS = (("E1", "E1_price_percentile"),
+                  ("E2", "E2_vol_percentile"),
+                  ("E3", "E3_basis_rate"))
+
+
+def _market_reference(store: dict) -> dict:
+    """store 中的单例行情参考（data_store 兼容行表/单例两种装载形态）。"""
+    ref = store.get("market_reference") or {}
+    if isinstance(ref, list):
+        ref = ref[0] if ref else {}
+    return ref if isinstance(ref, dict) else {}
+
+
+def _inject_market_e(exp: dict, store: dict) -> list[str]:
+    """目标侧 E 维注入（v2 裁定 1，控制器 2026-12-03）。
+
+    E1/E2/E3 是市场共享状态（方案 §4.4：E1/E2 为目标基准日行情分位、E3
+    两家共用同一条基差），企业表单不收集，由系统从 store["market_reference"]
+    注入 target.indicators（原地修改，exposure 随 run_analysis 返回时已带值）。
+    仅在表单侧预置 None 时注入——不覆盖任何已填值；注入不改变 provenance：
+    exposure["market_reference"] 记 {as_of, source_type, source_note}。
+    返回缺值的 E 键列表（供缺口清单）：缺文件或缺值 fail-honest，不插补。
+    """
+    ref = _market_reference(store)
+    ind = exp["target"]["indicators"]
+    missing = []
+    for code, key in _E_MARKET_KEYS:
+        if ind.get(code) is None:
+            v = ref.get(key)
+            if v is None:
+                missing.append(code)
+            else:
+                ind[code] = v
+    if ref:
+        exp["market_reference"] = {k: ref.get(k)
+                                   for k in ("as_of", "source_type", "source_note")}
+    return missing
+
+
 def _payload_numbers(text: str) -> set[str]:
     """prompt 载荷中出现过的一切数字串（裁定 4：LLM 看到什么才允许写什么）。
 
@@ -360,9 +410,9 @@ def run_analysis(form: CompanyForm, store: dict,
                  llm: Callable = chat) -> dict:
     """表单分析流主管线。
 
-    敞口判断 → 案例库逐企业 score_match → rank_matches 采纳排序 →
-    split_matches 三分 → build_advice_prompt → llm 建议 →
-    check_numbers 后处理（未核验数字尾部标注，不删正文）。
+    敞口判断 → E 维共享行情注入（v2 裁定 1）→ 案例库逐企业 score_match →
+    rank_matches 采纳排序 → split_matches 三分 → build_advice_prompt →
+    llm 建议 → check_numbers 后处理（未核验数字尾部标注，不删正文）。
 
     返回 {exposure, matches（排序后，含 insufficient 标记）, referenceable,
     not_referenceable, background, advice, data_gaps}（brief 六键 + 裁定 5
@@ -371,6 +421,7 @@ def run_analysis(form: CompanyForm, store: dict,
     llm 默认真实 chat（temperature 0，哈希台账由 chat 记）；测试注入替身。
     """
     exp = judge_exposure(form)
+    missing_e = _inject_market_e(exp, store)
     target = exp["target"]
     matches = [score_match(target, company, store)
                for company in store.get("companies", [])]
@@ -378,6 +429,9 @@ def run_analysis(form: CompanyForm, store: dict,
     split = split_matches(ranked, store)
 
     gaps = list(exp["data_gaps"])
+    if missing_e:
+        gaps.append("目标侧 E 维（" + "、".join(missing_e) + "）共享行情参考缺值"
+                    "（data/market_reference.json 未配置），置 null，配对 coverage 相应下降")
     for company in store.get("companies", []):
         name = company.get("company_name") or company.get("company_id")
         if company.get("source_type") == "DEMO_ASSUMPTION":
