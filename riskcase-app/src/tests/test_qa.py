@@ -233,3 +233,19 @@ def test_similarity_route_context_covers_both_companies(store):
     system = seen["messages"][0]["content"]
     assert "[来源: companies:301358.SZ]" in system
     assert "[来源: companies:688275.SH]" in system
+
+
+def test_vector_path_failure_degrades_to_structured(store, monkeypatch):
+    """向量路降级（2026-12-03 负责人实测反馈）：Ollama 未运行时回答不 500，
+    退结构化单路并声明检索不可用缺口。"""
+    import src.lib.qa as qa_mod
+
+    def boom(question, store, collection):
+        raise RuntimeError("Connection refused")
+
+    monkeypatch.setattr(qa_mod, "_retrieve", boom)
+    r = qa_mod.answer("万润和裕能的风险像不像？", store,
+                      llm=lambda m, **kw: "仅基于结构化数据的回答")
+    assert r["answer"] == "仅基于结构化数据的回答"
+    assert any("语义检索暂不可用" in g or "仅基于结构化" in g
+               for g in r["data_gaps"])

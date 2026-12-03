@@ -37,8 +37,8 @@ verify.check_numbers 校验，未核验数字尾部标注、不删正文。
      出局（G1/G2 拦截或 band < 0.35）不进任何列，仅留 matches 备查。
      每条带 {company_id, company_name, band, total_score, red_line_status,
      action, reason}，reason 为 action 与红线明细的确定性字符串拼接，不过 LLM。
-  6. commodity 固定 "碳酸锂"（表单无商品字段，lithium_dependence 必填即
-     声明锂敞口，v1 案例库全部为碳酸锂；G1 v1 字符串判等，产业链扩展二期）。
+  6. commodity 默认 "碳酸锂"，2026-12-03 起表单可选其他品种（G1 v1 字符串判等；
+     非碳酸锂品种将与现有案例库 G1 不匹配——属预期行为，扩库后自然匹配）。
   已知后果（v1 如实登记，v2 修复）：v1 把 E 维当作"表单没有的数据"置 None，
   三家配对 coverage 实算 0.49/0.35/0.54 全部 < 0.6，未定级/正面一律不得晋级
   referenceable——控制器 2026-12-03 裁定 1 判定根因：E 维是市场共享状态
@@ -96,9 +96,10 @@ class CompanyForm(BaseModel):
     gross_margin: float
     ocf_to_revenue: float
     as_of: str
+    commodity: str = "碳酸锂"  # 2026-12-03 起表单可选品种（此前固定碳酸锂，裁定 6 口径仍适用）
 
 
-# v1 表单面向碳酸锂产业链（登记裁定 6，见模块 docstring）
+# 默认品种（登记裁定 6；表单 commodity 未填时的兜底值）
 COMMODITY = "碳酸锂"
 
 # 方向 → 主要腿 direction_code（G2 登记口径：买入=成本端 INPUT_COST）
@@ -152,7 +153,7 @@ def judge_exposure(form: CompanyForm) -> dict:
 
     target = {
         "company_id": form.company_id,
-        "commodity": COMMODITY,
+        "commodity": form.commodity,
         "direction_code": direction_code,
         "period": form.as_of,
         "notional_end_100m": form.notional_end_100m,
@@ -193,7 +194,7 @@ def judge_exposure(form: CompanyForm) -> dict:
             "company_name": form.company_name,
             "direction": form.direction,
             "direction_code": direction_code,
-            "commodity": COMMODITY,
+            "commodity": form.commodity,
             "as_of": form.as_of,
             "c1": c1,
             "c2": c2,

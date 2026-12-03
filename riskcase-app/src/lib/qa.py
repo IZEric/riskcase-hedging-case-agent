@@ -254,7 +254,13 @@ def answer(question: str, store: dict, collection=None, llm: Callable = chat) ->
     才允许写什么」，见模块头 v1 登记）。
     """
     route = _route(question)                                        # 步骤 1
-    hits = _retrieve(question, store, collection)                   # 步骤 2
+    try:
+        hits = _retrieve(question, store, collection)                   # 步骤 2
+    except Exception as exc:  # 向量路降级（2026-12-03 负责人实测反馈）：
+        # Ollama 未运行/嵌入失败时退结构化单路，不让整条回答 500
+        hits = [{"text": f"公告语义检索暂不可用（{exc.__class__.__name__}）——"
+                         f"本回答仅基于结构化数据；启动 Ollama 后可恢复全文检索",
+                 "source_id": "gap:vector_degraded", "source_type": "gap"}]
     # 核验域即组装域：上下文/引文核验/数字 allowed 都只看这 ≤6 段（裁定 6，
     # 「LLM 看到什么才允许写什么」——截去的段不回流作核验依据）
     segments = _context_hits(hits)[:CONTEXT_MAX_SEGMENTS]
