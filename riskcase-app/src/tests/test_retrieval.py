@@ -139,3 +139,18 @@ def test_hit_shape_is_exact(store):
     hits = retrieve("万润的期末覆盖率是多少", store)
     assert hits and all(set(h) == {"text", "source_id", "source_type"} for h in hits)
     assert hits[0]["source_id"] == "deriv_notes:688275.SH:2025"
+
+
+def test_vector_failure_keeps_structured_hits(store, monkeypatch):
+    """向量路降级（2026-12-03 负责人实测反馈）：Ollama 挂掉只丢向量路，
+    结构化结果保留 + 附降级 gap 说明。"""
+    import src.lib.retrieval as rmod
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("Connection refused")
+
+    monkeypatch.setattr(rmod, "_vector_hits", boom)
+    hits = rmod.retrieve("万润的期末覆盖率是多少", store, collection=object())
+    assert any(h["source_id"].startswith(("financials:", "deriv_notes:",
+                                          "companies:")) for h in hits)
+    assert any(h["source_id"] == "gap:vector_degraded" for h in hits)

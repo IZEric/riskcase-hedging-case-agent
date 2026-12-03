@@ -290,5 +290,13 @@ def retrieve(question: str, store: dict, collection=None, k: int = 5) -> list[di
     else:
         structured = _structured_hits(route, matched, store)
 
-    vector = _vector_hits(question, collection, k, matched) if collection is not None else None
+    try:
+        vector = (_vector_hits(question, collection, k, matched)
+                  if collection is not None else None)
+    except Exception as exc:
+        # 向量路降级（2026-12-03 负责人实测反馈）：Ollama 未运行/嵌入失败时
+        # 只丢向量路，保留结构化结果，并附 gap 说明（上层透传为缺口声明）
+        vector = [{"text": f"公告语义检索暂不可用（{exc.__class__.__name__}）——"
+                           f"启动 Ollama 后可恢复全文检索",
+                   "source_id": "gap:vector_degraded", "source_type": "gap"}]
     return _merge_hits(structured, vector)
