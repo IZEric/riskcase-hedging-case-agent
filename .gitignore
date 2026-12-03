@@ -32,3 +32,6 @@ RiskCase/
 
 # SDD 工作区
 .superpowers/
+
+# 本机快捷脚本（硬编码个人解释器路径）
+riskcase-app/cli.bat
