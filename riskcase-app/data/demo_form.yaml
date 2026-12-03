@@ -1,4 +1,4 @@
-# data/demo_form.yaml —— 欣旺达端到端演示表单（Task 11，不进 Git：.gitignore data/）
+# data/demo_form.yaml —— 欣旺达端到端演示表单（Task 11，已入版本库：.gitignore 以 **/data/** 豁免本文件（演示入口），其余 data/ 文件仍不入库）
 #
 # 真实字段转录自核验文档：
 #   03_外部报回/碳酸锂套保候选公司核验_电池厂_2026-11-27.md
