@@ -410,6 +410,14 @@ def _payload_numbers(text: str) -> set[str]:
         m = _INT_SPELLING_RE.match(t)
         if m:
             out.add(m.group(1))
+        try:  # ×100 同值异形（0.0915 → 9.15）：仅比值 token（0 < v ≤ 1）
+            # 才有百分比形态——量纲数字（如 5.0 亿元）×100 会撞车放行编造值
+            # （2026-12-03 实测误报两连：先修 9.15 误拦，后堵 500 误放）
+            f = float(t)
+            if 0 < f <= 1:
+                out.add(f"{f * 100:.2f}".rstrip("0").rstrip("."))
+        except ValueError:
+            pass
     return out
 
 
