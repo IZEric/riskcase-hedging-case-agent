@@ -207,10 +207,19 @@ def _structured_hits(route: str, matched: list[dict], store: dict) -> list[dict]
 
 
 def _embed(text: str) -> list[float]:
-    """问题嵌入（bge-m3，1024 维）。薄封装一层，测试经 monkeypatch 替换、不真调服务。"""
+    """问题嵌入（bge-m3，1024 维）。薄封装一层，测试经 monkeypatch 替换、不真调服务。
+
+    首次调用常撞上 Ollama 冷加载窗口（模型载入内存需数秒），重试一次
+    （2026-12-03 负责人实测 InternalError 的瞬时性修复）。"""
+    import time
+
     from src.lib.ingest import embed_text  # 延迟导入：纯结构化检索不连带加载 pdfplumber
 
-    return embed_text(text)
+    try:
+        return embed_text(text)
+    except Exception:
+        time.sleep(2)
+        return embed_text(text)
 
 
 def _vector_source_id(raw_id: str, meta: dict) -> str:
