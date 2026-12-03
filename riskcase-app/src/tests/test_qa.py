@@ -112,6 +112,53 @@ def test_empty_quote_counts_as_unverified(store):
     assert any("未核验引文" in g for g in r["data_gaps"])
 
 
+def test_curly_single_quote_extracted_and_removed(store):
+    # 修复轮 1 裁定 1：弯单引号对入提取集——单引号编造引文不再零审计穿透
+    fake = lambda m, **kw: "正文。‘弯单编造’收尾。"
+    r = answer("万润的套保情况", store, llm=fake)
+    assert "弯单编造" not in r["answer"]
+    assert any("未核验引文" in g and "弯单编造" in g for g in r["data_gaps"])
+    assert r["sources"] == []
+
+
+def test_straight_single_quote_with_cjk_extracted_and_removed(store):
+    # 修复轮 1 裁定 2：直单引号对（含 CJK、守卫通过）入提取集
+    fake = lambda m, **kw: "正文。'直单编造覆盖率'收尾。"
+    r = answer("万润的套保情况", store, llm=fake)
+    assert "直单编造覆盖率" not in r["answer"]
+    assert any("未核验引文" in g and "直单编造覆盖率" in g for g in r["data_gaps"])
+
+
+def test_straight_single_quote_with_cjk_verified_kept_and_sourced(store):
+    # 直单引文核验通过的正路：原样保留且 sources 按段序收录
+    fake = lambda m, **kw: "附注载'期末名义金额 未披露（null）'。"
+    r = answer("万润的套保情况", store, llm=fake)
+    assert "'期末名义金额 未披露（null）'" in r["answer"]
+    assert r["sources"] == ["deriv_notes:688275.SH:2025",
+                            "deriv_notes:688275.SH:2024",
+                            "deriv_notes:688275.SH:2023"]
+
+
+def test_english_apostrophes_produce_no_span(store):
+    # 修复轮 1 裁定 2：直单引号 CJK 守卫——英文撇号缩写不成对产生引文 span，
+    # 正文原样保留、不进核验流程
+    fake = lambda m, **kw: "资料说 it's don't 都无出处。"
+    r = answer("万润的套保情况", store, llm=fake)
+    assert r["answer"] == "资料说 it's don't 都无出处。"
+    assert r["sources"] == []
+    assert not any("未核验引文" in g for g in r["data_gaps"])
+
+
+def test_apostrophe_pair_flanking_cjk_is_fail_closed(store):
+    # 修复轮 1 裁定 2 登记的残余风险：两个缩写撇号夹住 CJK（it's 和 don't
+    # 形态）会误配伪 span "s 和 don"——核验不命中 → 剔除并记缺口
+    # （fail-closed：不放过、只误伤）
+    fake = lambda m, **kw: "资料说 it's 和 don't 有出处。"
+    r = answer("万润的套保情况", store, llm=fake)
+    assert "s 和 don" not in r["answer"]
+    assert any("未核验引文" in g and "s 和 don" in g for g in r["data_gaps"])
+
+
 def test_quote_beyond_context_cap_treated_unverified(store):
     # 核验域 = 组装进 prompt 的 6 段：22.294021 仅存在于第 8 段
     # （financials:688275.SH:2021），未给 LLM 看 → 不得作为已核验引文回流

@@ -19,10 +19,12 @@
   1. 八步见模块头；步骤 1/2 直接复用 retrieval.route_question/retrieve
      （公司识别、两路合并与按路配额不在本模块重写）。
   2. 返回契约恒为 {answer, sources, data_gaps} 三键、顺序固定（dict 插入序）。
-  3. 引文片段 = 回答中成对引号内内容：中文弯引号“”与 ASCII 直引号 " 均认
-     （与 verify._STRIP_RE 引号弯直并集同口径）；单引号不成对认、未闭合
-     引号不认（不构成片段，不核验不剔除）。空引文按 verify_quote 既定
-     裁定 False → 未核验剔除。
+  3. 引文片段 = 回答中成对引号内内容，四种引号对全认：弯双“”、直双 "、
+     弯单‘’直取；直单 ' 带最小守卫——跨度内须含至少一个中日韩字符
+     （一-鿿），防英文撇号缩写（don't/it's 类）误配垃圾 span（2026-12-03
+     审查修复轮 1 裁定，与 verify._STRIP_RE 引号弯直并集同则——四种全收，
+     防单引号编造引文零审计穿透）。未闭合引号不认（不构成片段，不核验
+     不剔除）。空引文按 verify_quote 既定裁定 False → 未核验剔除。
   4. 「剔除」的明确实现：未核验引文的引号连同内容从回答文本移除，
      data_gaps 记「未核验引文：「原文」（未能逐字命中检索资料，已从回答
      中剔除）」——原文留档供审计，回答不再以引用形态呈现未核验内容；
@@ -47,6 +49,15 @@
   against hits 文本数字集合」，未含变体条款；真实回答把资料数字行文出
   尾零/取整变体（如 0.663 写成 0.6630）会被判未核验，属红线 2「数字不得
   增删改」的既有严格口径，实测噪声过大再走裁定修订。
+- v2（2026-12-03，Task 10 审查修复轮 1）：引文提取两种 → 四种引号对
+  （弯双/直双/弯单/直单 + CJK 守卫；控制器裁定 1/2）——v1 只收弯双/直双，
+  单引号编造引文（'编造的覆盖率' / '编造引文' 形态）可零审计穿透；v1
+  注册行「与 verify._STRIP_RE 弯直并集同口径」不实（verify 并集实含
+  四种 "”''），已改写为如实口径。直单引号 CJK 守卫的残余风险如实登记：
+  中英混排中两个缩写撇号恰好夹住 CJK 字符（"it's 和 don't" 形态）仍会
+  误配一个伪 span——该伪 span 走核验不命中即被剔除并记缺口，fail-closed
+  方向（不放过、只误伤）。另：sources 收集加保序去重（审查 Minor 1，
+  不依赖上游去重）。
 """
 
 from __future__ import annotations
@@ -69,9 +80,15 @@ IRON_RULES = (
     "④本系统数据为仿真数据，回答时需向用户声明"
 )
 
-# 引文片段提取：成对弯引号“”与成对直引号 ""（裁定 3；单引号/未闭合不认）
+# 引文片段提取：成对引号四种全认（修复轮 1 裁定 1，与 verify._STRIP_RE 引号
+# 弯直并集同则）：弯双“”/直双 ""/弯单‘’直取；直单 ' 带最小守卫——跨度内须含
+# 至少一个中日韩字符（一-鿿，U+4E00–U+9FFF），防英文撇号缩写（don't/it's 类）
+# 误配垃圾 span（修复轮 1 裁定 2）
 _CURLY_QUOTE_RE = re.compile("“([^“”]*)”")
 _STRAIGHT_QUOTE_RE = re.compile("\"([^\"]*)\"")
+_CURLY_SINGLE_RE = re.compile("‘([^‘’]*)’")
+_STRAIGHT_SINGLE_RE = re.compile("'([^']*)'")
+_CJK_RE = re.compile("[一-鿿]")
 
 # 上下文为空时的明示标记（缺口随 prompt 缺口清单另行告知 LLM）
 _NO_CONTEXT_MARK = "（无检索资料）"
@@ -125,11 +142,15 @@ def _generate(question: str, context: str, gaps: list[str], llm: Callable) -> st
 
 
 def _quote_spans(text: str) -> list[tuple[int, int, str]]:
-    """成对引号片段（弯引号“”与直引号 ""）：返回 (起, 止, 内容) 按位置排序；
+    """成对引号片段（四种引号对，修复轮 1 裁定 1/2）：弯双“”/直双 ""/弯单‘’
+    直取；直单 ' 须跨度内含 CJK（一-鿿）才认。返回 (起, 止, 内容) 按位置排序；
     与已收片段交叠的病态嵌套（如 “a"b”c"）丢弃，防跨对错位。"""
-    spans = [(m.start(), m.end(), m.group(1))
-             for pattern in (_CURLY_QUOTE_RE, _STRAIGHT_QUOTE_RE)
-             for m in pattern.finditer(text)]
+    spans: list[tuple[int, int, str]] = []
+    for pattern in (_CURLY_QUOTE_RE, _STRAIGHT_QUOTE_RE, _CURLY_SINGLE_RE):
+        spans.extend((m.start(), m.end(), m.group(1)) for m in pattern.finditer(text))
+    for m in _STRAIGHT_SINGLE_RE.finditer(text):
+        if _CJK_RE.search(m.group(1)):
+            spans.append((m.start(), m.end(), m.group(1)))
     spans.sort()
     out: list[tuple[int, int, str]] = []
     last_end = -1
@@ -166,8 +187,10 @@ def _verify_quotes(text: str, segments: list[dict]) -> tuple[str, list[str], lis
     answer_text = "".join(kept)
 
     norm_verified = [normalize(q) for q in verified]
-    sources = [h["source_id"] for h in segments
+    matched = [h["source_id"] for h in segments
                if any(nq in normalize(h["text"]) for nq in norm_verified)]
+    # 保序去重（审查修复轮 1 Minor 1）：不依赖检索层上游去重
+    sources = list(dict.fromkeys(matched))
     deduped: list[str] = []
     for q in unverified:
         if q not in deduped:
