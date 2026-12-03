@@ -3,6 +3,9 @@
 chat() 是唯一的 LLM 调用入口，也是唯一的台账写入点：
 真实调用（未注入 client）记录哈希台账，注入测试替身不写台账。
 台账只存 prompt/output 的 sha256，不存原文。
+
+配置解析（v3）：模型与服务地址可由 LLM_MODEL / LLM_BASE_URL
+（环境变量或 .env）覆盖，默认 DeepSeek——换兼容服务不改代码。
 """
 import hashlib
 import json
@@ -15,28 +18,38 @@ from typing import Any
 from openai import OpenAI
 from tenacity import retry, stop_after_attempt, wait_exponential
 
-MODEL = "deepseek-chat"
-BASE_URL = "https://api.deepseek.com"
-
 # 项目根 = riskcase-app/（本文件 src/lib/ 上溯两级）：.env 与台账默认路径
 # 统一锚此解析，不随进程 CWD 漂移（终审 2026-12-03 修 1）
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _env_or_dotfile(name: str, default: str = "") -> str:
+    """配置解析统一口径：环境变量优先，其次项目根 .env 同名键，最后默认值。"""
+    value = os.environ.get(name)
+    if value:
+        return value
+    env_file = PROJECT_ROOT / ".env"
+    if env_file.exists():
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line.startswith(f"{name}="):
+                return line.split("=", 1)[1].strip()
+    return default
+
+
+# 模型与服务可配置（v3 登记）：LLM_MODEL / LLM_BASE_URL 走环境变量或 .env，
+# 都不填用 DeepSeek 默认。OpenAI 兼容协议下换 GLM/通义等只需改这两项。
+MODEL = _env_or_dotfile("LLM_MODEL", "deepseek-chat")
+BASE_URL = _env_or_dotfile("LLM_BASE_URL", "https://api.deepseek.com")
 
 _client: OpenAI | None = None
 
 
 def _get_api_key() -> str:
-    """优先环境变量，缺失时读本模块所属项目根目录的 .env 兜底。"""
-    key = os.environ.get("DEEPSEEK_API_KEY")
-    if key:
-        return key
-    env_file = PROJECT_ROOT / ".env"
-    if env_file.exists():
-        for line in env_file.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if line.startswith("DEEPSEEK_API_KEY="):
-                return line.split("=", 1)[1].strip()
-    raise RuntimeError("DEEPSEEK_API_KEY 未设置（环境变量与 .env 均缺失）")
+    key = _env_or_dotfile("DEEPSEEK_API_KEY")
+    if not key:
+        raise RuntimeError("DEEPSEEK_API_KEY 未设置（环境变量与 .env 均缺失）")
+    return key
 
 
 def _get_client() -> OpenAI:

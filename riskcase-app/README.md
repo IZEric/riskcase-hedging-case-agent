@@ -60,6 +60,15 @@ setx DEEPSEEK_API_KEY "sk-你的真实密钥"
 export DEEPSEEK_API_KEY="sk-你的真实密钥"
 ```
 
+**换模型**（可选）：默认调用 DeepSeek。任何 OpenAI 兼容服务都可以，在 `.env` 里加两行即可，不改代码：
+
+```
+LLM_MODEL=glm-4-flash
+LLM_BASE_URL=https://open.bigmodel.cn/api/paas/v4
+```
+
+生效的模型配置可用 `python check_env.py` 查看（【模型配置】信息项）。
+
 验证：
 
 ```bash

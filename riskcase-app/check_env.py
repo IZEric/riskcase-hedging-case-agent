@@ -84,6 +84,19 @@ def check_dependencies() -> None:
             report(True, f"依赖模块 import：{import_name}")
 
 
+def _dotenv_values() -> dict[str, str]:
+    """解析项目根 .env 的 KEY=VALUE 键值（供配置展示，不判失败）。"""
+    vals: dict[str, str] = {}
+    env_file = APP_ROOT / ".env"
+    if env_file.exists():
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if "=" in line and not line.startswith("#"):
+                k, _, v = line.partition("=")
+                vals.setdefault(k.strip(), v.strip())
+    return vals
+
+
 def check_api_key() -> None:
     """环境变量优先、项目根 .env 兜底（与 src/lib/llm.py 的解析口径一致）。"""
     key = os.environ.get("DEEPSEEK_API_KEY", "")
@@ -104,6 +117,15 @@ def check_api_key() -> None:
                "复制 .env.example 为 .env 并填入真实 key（.env 已 gitignore 不会提交）；"
                "或设环境变量：Windows setx DEEPSEEK_API_KEY \"sk-...\" / "
                "macOS/Linux export DEEPSEEK_API_KEY=sk-...")
+
+
+def check_llm_config() -> None:
+    """显示生效的模型与服务配置（环境变量优先，.env 兜底）——信息项，不判失败。"""
+    dot = _dotenv_values()
+    model = os.environ.get("LLM_MODEL") or dot.get("LLM_MODEL") or "deepseek-chat（默认）"
+    base = os.environ.get("LLM_BASE_URL") or dot.get("LLM_BASE_URL") or "https://api.deepseek.com（默认）"
+    report(True, f"模型配置：{model}",
+           f"服务地址：{base}（OpenAI 兼容协议；换服务改 .env 的 LLM_MODEL / LLM_BASE_URL）")
 
 
 def check_ollama() -> None:
@@ -158,6 +180,8 @@ def main() -> int:
     check_dependencies()
     print("\n【DeepSeek API key】")
     check_api_key()
+    print("\n【模型配置（信息项）】")
+    check_llm_config()
     print("\n【Ollama（问答向量路，WARN 级）】")
     check_ollama()
     print("\n【数据文件（不随 Git 分发，WARN 级）】")
