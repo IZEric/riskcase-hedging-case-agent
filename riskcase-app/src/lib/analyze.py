@@ -312,13 +312,22 @@ ADVICE_RULES = (
     "四、资料没有的答“暂无数据”并说明缺口。"
 )
 
+# 读者身份附加规则（2026-12-03 负责人需求：结论一致、表述分层）。
+# boss 版追加第五条——只动表述层，数字照读与四规则纪律不变；
+# audience 参数（"analyst"/"boss"）由 CLI 读者选择传入。
+AUDIENCE_BOSS_RULE = (
+    "五、读者是企业经营者：用经营语言表达，避免指标代码与金融术语，"
+    "结论先行；数字仍须照读原文。"
+)
 
-def build_advice_prompt(analysis: dict) -> str:
+
+def build_advice_prompt(analysis: dict, audience: str = "analyst") -> str:
     """纯函数：敞口分析 dict → 完整建议 prompt。
 
     内容仅三类结构化明细：matches 九键 JSON + 表单摘要 + 缺口清单，外加
     逐字四规则（run_analysis 将整段作为 system 消息发出）。不含任何公告原文。
     analysis 允许只含部分键（exposure/matches/data_gaps 均可缺省）。
+    audience="boss" 时追加经营者读者规则（表述分层、结论不变）。
     """
     exposure = analysis.get("exposure") or {}
     matches = analysis.get("matches") or []
@@ -328,9 +337,10 @@ def build_advice_prompt(analysis: dict) -> str:
         summary = {k: exposure.get(k) for k in
                    ("company_id", "company_name", "direction", "direction_code", "as_of")}
     nine = [{k: m.get(k) for k in MATCH_KEYS} for m in matches]
+    rules = ADVICE_RULES + ("\n" + AUDIENCE_BOSS_RULE if audience == "boss" else "")
     lines = ["【角色】企业套保风险分析助手，基于结构化明细撰写分析建议。",
              "【输出纪律】",
-             ADVICE_RULES,
+             rules,
              "【目标企业表单摘要】",
              json.dumps(summary, ensure_ascii=False),
              f"【敞口判断】方向 {exposure.get('direction_code')}，"
@@ -407,12 +417,13 @@ def _unverified_note(flagged: list[str]) -> str:
 
 
 def run_analysis(form: CompanyForm, store: dict,
-                 llm: Callable = chat) -> dict:
+                 llm: Callable = chat, audience: str = "analyst") -> dict:
     """表单分析流主管线。
 
     敞口判断 → E 维共享行情注入（v2 裁定 1）→ 案例库逐企业 score_match →
     rank_matches 采纳排序 → split_matches 三分 → build_advice_prompt →
     llm 建议 → check_numbers 后处理（未核验数字尾部标注，不删正文）。
+    audience（"analyst"/"boss"）只影响建议的表述层级，结论与数字同源。
 
     返回 {exposure, matches（排序后，含 insufficient 标记）, referenceable,
     not_referenceable, background, advice, data_gaps}（brief 六键 + 裁定 5
@@ -444,7 +455,7 @@ def run_analysis(form: CompanyForm, store: dict,
                 "referenceable": split["referenceable"],
                 "not_referenceable": split["not_referenceable"],
                 "background": split["background"]}
-    prompt = build_advice_prompt(analysis)
+    prompt = build_advice_prompt(analysis, audience=audience)
     messages = [{"role": "system", "content": prompt},
                 {"role": "user", "content": "请依据以上明细与纪律输出分析建议。"}]
     advice = llm(messages) or ""

@@ -29,11 +29,10 @@ from pathlib import Path
 import yaml
 from pydantic import ValidationError
 
-from src.lib import analyze, qa
+from src.lib import analyze, qa, report
 from src.lib.analyze import CompanyForm
 from src.lib.data_store import load_all
 from src.lib.ingest import COLLECTION_NAME, VECTOR_STORE_DIR
-from src.lib.similarity import RED_LINES
 
 REPL_PROMPT = "问> "
 EXIT_WORDS = ("exit", "quit")
@@ -66,73 +65,11 @@ def load_form(path: str) -> CompanyForm:
 
 
 # ---------------------------------------------------------------------------
-# 展示格式化（仅展示，不计算）
+# analyze / ask 打印（渲染在 src/lib/report.py：双读者模板，结论同源）
 # ---------------------------------------------------------------------------
 
-def _pct(v) -> str:
-    """0.0417 → 4.17%；None → 未披露。"""
-    return "未披露" if v is None else f"{round(float(v) * 100, 2):g}%"
-
-
-def _num(v) -> str:
-    return "未披露" if v is None else str(round(float(v), 4))
-
-
-def _red_line_values() -> str:
-    """红线四线值展示串（similarity.RED_LINES 常量直读，仅展示）。"""
-    return (f"C1<{_pct(RED_LINES['c1_low'])} 或 C2<{_pct(RED_LINES['c2_low'])} 为低配；"
-            f"C1>{_pct(RED_LINES['c1_high'])} 或 C2>{_pct(RED_LINES['c2_high'])} 为超配")
-
-
-def _print_list(title: str, entries: list) -> None:
-    print(f"\n{title}（{len(entries)} 家）")
-    for i, e in enumerate(entries, 1):
-        insufficient = "｜INSUFFICIENT_DATA" if e.get("insufficient") else ""
-        print(f"  {i}. {e.get('company_name') or '?'}（{e.get('company_id') or '?'}）"
-              f"｜band={e.get('band')}｜总分={_num(e.get('total_score'))}"
-              f"｜红线={e.get('red_line_status')}{insufficient}")
-        print(f"     理由：{e.get('reason') or '（无）'}")
-    if not entries:
-        print("  （无）")
-
-
-# ---------------------------------------------------------------------------
-# analyze / ask 打印
-# ---------------------------------------------------------------------------
-
-def _print_analysis(result: dict) -> None:
-    exp = result.get("exposure") or {}
-    print(_LINE)
-    print(f"RiskCase 套保风险分析报告｜{exp.get('company_name') or '?'}"
-          f"（{exp.get('company_id') or '?'}）")
-    print(f"基准日 {exp.get('as_of') or '?'}｜商品 {exp.get('commodity') or '?'}"
-          f"｜案例库匹配 {len(result.get('matches') or [])} 家"
-          "｜分数与分流均为确定性代码产出，LLM 仅解释")
-    print(_LINE)
-
-    print("【一、敞口判断】")
-    print(f"- 方向：{exp.get('direction') or '?'}（{exp.get('direction_code') or '?'}）")
-    print(f"- 覆盖率现算：C1={_pct(exp.get('c1'))}、C2={_pct(exp.get('c2'))}")
-    print(f"- 红线线值：{_red_line_values()}")
-    print(f"- 目标自身红线状态：{exp.get('red_line_status') or '未判定'}")
-
-    _print_list("【二、可参照清单】（正面参考 / 未定级，可参照其披露与操作）",
-                result.get("referenceable") or [])
-    _print_list("【三、不可参照清单】（反面教材警示：以下操作触红线，不可参照）",
-                result.get("not_referenceable") or [])
-    _print_list("【四、行业背景备查】（相似度或数据不足，不构成可参照案例）",
-                result.get("background") or [])
-
-    print(f"\n【五、分析建议】")
-    print(_THIN)
-    print((result.get("advice") or "").strip() or "暂无数据")
-
-    gaps = result.get("data_gaps") or []
-    print(f"\n【六、缺口声明】（{len(gaps)} 条）")
-    for g in gaps:
-        print(f"- {g}")
-    if not gaps:
-        print("- （无缺口）")
+def _print_analysis(result: dict, audience: str = "analyst") -> None:
+    print(report.render_report(result, audience))
 
 
 def _print_answer(result: dict) -> None:
@@ -172,7 +109,14 @@ def _load_collection():
         return None
 
 
-def _cmd_analyze(form_path: str) -> int:
+def _cmd_analyze(form_path: str, audience: str | None = None) -> int:
+    if audience is None:  # 交互式选择读者身份（2026-12-03 负责人需求）
+        try:
+            choice = input("请选择报告读者：[1] 专业金融分析师 "
+                           "[2] 企业管理者（回车默认 1）：").strip()
+        except (EOFError, OSError):
+            choice = ""  # 非交互环境（pytest 捕获 stdin 等）默认专业版
+        audience = "boss" if choice == "2" else "analyst"
     if not Path(form_path).exists():
         print(f"[错误] 表单文件不存在：{form_path}", file=sys.stderr)
         return 2
@@ -181,7 +125,8 @@ def _cmd_analyze(form_path: str) -> int:
     except (ValueError, ValidationError) as exc:
         print(f"[错误] 表单装载失败：{exc}", file=sys.stderr)
         return 2
-    _print_analysis(analyze.run_analysis(form, load_all("data")))
+    result = analyze.run_analysis(form, load_all("data"), audience=audience)
+    _print_analysis(result, audience)
     return 0
 
 
@@ -218,11 +163,14 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True, metavar="{analyze,ask}")
     p_a = sub.add_parser("analyze", help="企业表单分析：敞口判断、可参照/不可参照清单、建议、缺口")
     p_a.add_argument("form", help="企业表单 YAML 路径（如 data/demo_form.yaml）")
+    p_a.add_argument("--audience", choices=("analyst", "boss"), default=None,
+                     help="报告读者身份：analyst=专业金融分析师（默认），boss=企业管理者；"
+                          "缺省时交互询问")
     p_q = sub.add_parser("ask", help="案例问答：回答、来源、缺口声明")
     p_q.add_argument("question", help="问题文本")
     ns = parser.parse_args(args)
     if ns.command == "analyze":
-        return _cmd_analyze(ns.form)
+        return _cmd_analyze(ns.form, ns.audience)
     return _cmd_ask(ns.question)
 
 
