@@ -11,8 +11,10 @@ __pycache__/
 .env
 .env*.local
 
-# 数据与运行产物（规则对任意层级生效，覆盖 riskcase-app/ 内同名目录）
-data/
+# 数据与运行产物（**/ 前缀锚任意层级，覆盖 riskcase-app/ 内同名目录；
+# 只忽略目录内容、不忽略目录本身——否则 demo_form.yaml 无法放行）
+**/data/**
+!**/data/demo_form.yaml
 vector_store/
 logs/
 

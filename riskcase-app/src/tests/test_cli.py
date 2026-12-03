@@ -14,6 +14,17 @@ import yaml
 from src.lib import analyze, cli, qa
 from src.lib.analyze import CompanyForm
 
+# 演示表单已进版本库（终审 2026-12-03 修 4③：.gitignore **/data/** 下放行），
+# 路径锚定仓库根解析，不随 CWD 漂移；skipif 仅作缺文件环境的安全网
+_APP_ROOT = Path(__file__).resolve().parents[2]
+_DEMO_FORM = _APP_ROOT / "data" / "demo_form.yaml"
+_NO_DEMO_FORM = "演示表单 data/demo_form.yaml 缺失：恢复 riskcase-app/data/ 后重跑"
+
+
+def _stub_store():
+    """壳分发测试的数据替身：不经真实 data/（REPL/ask 不验证数据透传）。"""
+    return {"companies": []}
+
 
 # ---------------------------------------------------------------------------
 # 替身结果包：与 run_analysis 真实返回同构（七键，Task 9 输出包口径）
@@ -60,9 +71,11 @@ def _no_vector_route(monkeypatch):
 # brief Step 1 两测试（逐字口径）：analyze 四段输出 / ask 输出
 # ---------------------------------------------------------------------------
 
+@pytest.mark.skipif(not _DEMO_FORM.exists(), reason=_NO_DEMO_FORM)
 def test_analyze_prints_exposure_lists_and_gaps(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "load_all", lambda *a, **kw: _stub_store())
     monkeypatch.setattr(analyze, "run_analysis", lambda form, store, **kw: _fake_analysis())
-    rc = cli.main(["analyze", "data/demo_form.yaml"])
+    rc = cli.main(["analyze", str(_DEMO_FORM)])
     out = capsys.readouterr().out
     assert rc == 0
     assert "INPUT_COST" in out
@@ -78,6 +91,7 @@ def test_analyze_prints_exposure_lists_and_gaps(monkeypatch, capsys):
     assert "分析建议" in out and "演示替身建议文本" in out
 
 
+@pytest.mark.skipif(not _DEMO_FORM.exists(), reason=_NO_DEMO_FORM)
 def test_analyze_passes_form_and_store(monkeypatch, capsys, store):
     seen = {}
 
@@ -86,7 +100,7 @@ def test_analyze_passes_form_and_store(monkeypatch, capsys, store):
         return _fake_analysis()
 
     monkeypatch.setattr(analyze, "run_analysis", fake)
-    assert cli.main(["analyze", "data/demo_form.yaml"]) == 0
+    assert cli.main(["analyze", str(_DEMO_FORM)]) == 0
     assert isinstance(seen["form"], CompanyForm)
     assert seen["form"].company_id == "300207.SZ"          # 欣旺达演示档案
     assert seen["form"].direction == "买入"
@@ -94,6 +108,7 @@ def test_analyze_passes_form_and_store(monkeypatch, capsys, store):
 
 
 def test_ask_prints_answer_sources_and_gaps(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "load_all", lambda *a, **kw: _stub_store())
     monkeypatch.setattr(qa, "answer", lambda q, s, collection=None, **kw: {
         "answer": "德方纳米与万润新能……（演示替身回答文本）",
         "sources": ["deriv_notes:300769.SZ:2025"],
@@ -127,6 +142,7 @@ def test_ask_passes_question_store_and_collection(monkeypatch, capsys, store):
 # ---------------------------------------------------------------------------
 
 def test_repl_answers_then_exit(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "load_all", lambda *a, **kw: _stub_store())
     inputs = iter(["万润的套保情况", "exit"])
     prompts = []
     # 替身记下壳传给 input 的提示符（input 提示符由 REPL 打到终端，cap 终端不回收）
@@ -143,6 +159,7 @@ def test_repl_answers_then_exit(monkeypatch, capsys):
 
 
 def test_repl_quit_also_exits_without_answering(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "load_all", lambda *a, **kw: _stub_store())
     monkeypatch.setattr("builtins.input", lambda prompt="": "quit")
 
     def boom(*a, **kw):
@@ -195,8 +212,9 @@ _SIMULATED_FIELDS = ["cost_total_100m", "debt_ratio", "futures_ratio", "gross_ma
                      "ocf_to_revenue", "procurement_mode", "revenue_100m"]
 
 
+@pytest.mark.skipif(not _DEMO_FORM.exists(), reason=_NO_DEMO_FORM)
 def test_demo_form_has_marker_all_fields_and_assumption_marks():
-    payload = yaml.safe_load(Path("data/demo_form.yaml").read_text(encoding="utf-8"))
+    payload = yaml.safe_load(_DEMO_FORM.read_text(encoding="utf-8"))
     assert payload["user_provided"] is True                # 顶层自报口径标记
     assert set(CompanyForm.model_fields) <= set(payload)   # CompanyForm 18 字段齐
     # 真实字段（电池厂核验文档口径）

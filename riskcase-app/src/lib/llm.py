@@ -18,6 +18,10 @@ from tenacity import retry, stop_after_attempt, wait_exponential
 MODEL = "deepseek-chat"
 BASE_URL = "https://api.deepseek.com"
 
+# 项目根 = riskcase-app/（本文件 src/lib/ 上溯两级）：.env 与台账默认路径
+# 统一锚此解析，不随进程 CWD 漂移（终审 2026-12-03 修 1）
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
 _client: OpenAI | None = None
 
 
@@ -26,7 +30,7 @@ def _get_api_key() -> str:
     key = os.environ.get("DEEPSEEK_API_KEY")
     if key:
         return key
-    env_file = Path(__file__).resolve().parents[2] / ".env"
+    env_file = PROJECT_ROOT / ".env"
     if env_file.exists():
         for line in env_file.read_text(encoding="utf-8").splitlines():
             line = line.strip()
@@ -57,7 +61,9 @@ def chat(messages: list[dict], *, temperature: float = 0.0, client: Any = None) 
         start = time.perf_counter()
         completion = _call_deepseek(model=MODEL, messages=messages, temperature=temperature)
         latency_ms = int((time.perf_counter() - start) * 1000)
-        content = completion.choices[0].message.content
+        # DeepSeek 偶发返回 null content：兜空串防 record_call encode 崩溃
+        # （API 费已花，不能白崩；Task 1 停靠 Minor 1 的就地修复）
+        content = completion.choices[0].message.content or ""
         record_call(
             node="chat",
             prompt=json.dumps(messages, ensure_ascii=False),
@@ -88,6 +94,8 @@ def record_call(
         "latency_ms": latency_ms,
     }
     ledger = Path(path)
+    if not ledger.is_absolute():
+        ledger = PROJECT_ROOT / ledger   # 相对路径锚项目根，台账不散落任意 CWD
     ledger.parent.mkdir(parents=True, exist_ok=True)
     with ledger.open("a", encoding="utf-8") as f:
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
