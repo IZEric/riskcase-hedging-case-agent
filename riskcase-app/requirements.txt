@@ -5,5 +5,8 @@ tenacity
 chromadb
 ollama
 pdfplumber
+pyyaml
+pandas
+openpyxl
 pandas
 openpyxl
