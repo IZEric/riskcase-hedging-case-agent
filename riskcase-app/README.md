@@ -120,6 +120,19 @@ python -m src.lib.cli
 
 注意：`analyze` 和 `ask` 都要调 DeepSeek API（key 未配会报 `DEEPSEEK_API_KEY 未设置`）；两者同时要求 `data/companies.json` 存在（案例库为空会直接报错拒绝出报告，这是 fail-loud 设计，不会静默输出"匹配 0 家"）。
 
+### 7. Web 界面（可选）
+
+前端为 Next.js（依赖 `npm install` 先行），配合 FastAPI sidecar 双进程运行：
+
+```bash
+# 终端 1：引擎 API（localhost:8000）
+uvicorn src.lib.api:app --port 8000
+# 终端 2：前端（localhost:3000）
+npm run dev
+```
+
+浏览器打开 http://localhost:3000 ——三个入口：风险分析（表单 + 读者身份选择 + 双版本报告）、案例问答、设置（API 密钥 / 模型 / 服务地址，写 .env 即时生效）。构建产物验证：`npm run build`。
+
 ## 常见坑速查表（负责人实测）
 
 | 症状 | 原因 | 解法 |
