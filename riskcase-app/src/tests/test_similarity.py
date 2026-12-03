@@ -47,10 +47,27 @@ def test_weights_pinned():
 # 红线状态与采纳矩阵（Task 4）
 # ---------------------------------------------------------------------------
 
-def test_red_line_rejects_simulated_source():
-    yearly = [{"year": 2025, "c1": 0.5, "c2": 1.0, "zero_disclosed": False,
+def test_red_line_mixed_sources_fail_closed():
+    # v6 分级（控制器 2026-12-03 裁定）：REAL-hit 条目 + DEMO 条目混合 →
+    # unknown——仿真数据不得翻转真实企业的红线结论。原
+    # test_red_line_rejects_simulated_source 的"任一仿真即 unknown"按裁定
+    # 收窄为混合档 fail-closed（全仿真条目照算见
+    # test_red_line_all_simulated_computes）；此处 DEMO 条目在前，兼验与
+    # 条目顺序无关
+    yearly = [
+        {"year": 2025, "c1": 0.5, "c2": 1.0, "zero_disclosed": False,
+         "source_type": "DEMO_ASSUMPTION"},
+        {"year": 2024, "c1": 0.004, "c2": 0.5, "zero_disclosed": False, "source_type": "REAL"},
+    ]
+    assert red_line_status(yearly) == "unknown"
+
+def test_red_line_all_simulated_computes():
+    # v6 分级（控制器 2026-12-03 裁定）：全部条目 DEMO_ASSUMPTION → 照算
+    # 红线（整档仿真是自洽模拟叙事，红线结论随配对结果的 source_type 语境
+    # 被上层披露）；C1 0.4% < 1% 低配线 → hit
+    yearly = [{"year": 2025, "c1": 0.004, "c2": 0.5, "zero_disclosed": False,
                "source_type": "DEMO_ASSUMPTION"}]
-    assert red_line_status(yearly) == "unknown"   # 仿真数据不进红线判定
+    assert red_line_status(yearly) == "hit"
 
 def test_yu_2025_hit():
     yearly = [{"year": 2025, "c1": 0.004, "c2": 0.042, "zero_disclosed": False,
@@ -84,8 +101,9 @@ def test_red_lines_pinned():
     assert RED_LINES == {"c1_low": 0.01, "c2_low": 0.02, "c1_high": 1.50, "c2_high": 3.00}
 
 def test_simulated_overrides_real_hit():
-    # 仿真拒绝先于一切 hit 判定，与条目顺序无关（控制器裁定：任何条目是
-    # 仿真就整体 unknown；真实年触线也不放行——审查追加护栏，仿 Task 3 fail-closed 先例）
+    # v6 分级下的混合档 fail-closed，与条目顺序无关（控制器 2026-12-03 裁定：
+    # REAL 条目在前亦整体 unknown，真实年触线也不放行——审查追加护栏，
+    # 仿 Task 3 fail-closed 先例）
     yearly = [
         {"year": 2024, "c1": 0.004, "c2": 0.5, "zero_disclosed": False, "source_type": "REAL"},
         {"year": 2025, "c1": 0.5, "c2": 1.0, "zero_disclosed": False,
@@ -135,9 +153,14 @@ def test_score_match_demo_path(store):
     # 真实转录 B1/B3/C3 为 null；②计划 fixture 漏目标侧 notional/cost 三字段。
     # 按方案 §4.6 严格口径（两侧都有值才参与 coverage）+ 控制器裁定 A 补齐
     # fixture 后实算 3.45/5.0 = 0.69（方案 > 计划锚点，仿 Task 3 的 0.75 修正先例）
+    # v6 扩库后 coverage 不变：可算指标集合由两侧 null 形态决定，与 d 极差无关
     assert m["coverage"] == pytest.approx(0.69, abs=0.01)
-    # 补齐 C1/C2 后 C 维满员（C1 s=0.8820、C2 s=0.7787、C4 s=1.0），总分实算修正
-    assert m["total_score"] == pytest.approx(0.7603, abs=1e-4)
+    # 原 0.7603 系 3 家库口径，扩库后按新极差实算修正（v6）：库扩至 8 家
+    # （新增 5 条 DEMO_ASSUMPTION 档案，控制器裁定 2），数值型指标 d 改取
+    # 扩库后极差（B1 0.36、B2 324.2477、C3 0.78、D1 0.3356、D2 0.1518、
+    # D3 0.1447、E3 0.03；C4 恒用回退 0.10——C4 是现算比值，不在 _d_for
+    # 取值口径内），C 维 s 与总分相应重算 → 0.8117
+    assert m["total_score"] == pytest.approx(0.8117, abs=1e-4)
     assert m["red_line_status"] == "hit"                    # 裕能 C1 0.4%
     assert m["action"] == "反面教材，进 case_records 首位"
     assert m["indicator_values"]["C1"]["source_ids"]        # 每指标带出处

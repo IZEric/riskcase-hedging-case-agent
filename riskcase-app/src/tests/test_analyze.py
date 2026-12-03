@@ -152,18 +152,28 @@ def _required_entry_keys():
 
 
 def test_split_matches_follows_task5_trio(store):
-    # Task 5 实测三态（E 维齐备的 _target()）：裕能 hit → 反面教材 →
-    # not_referenceable；万润 coverage 0.35 INSUFFICIENT → 不入两列；
-    # 德方 unknown 未定级（coverage 0.74）→ referenceable
+    # 原 ["301358.SZ"] / ["300769.SZ"] 两列断言系 3 家库口径，扩库后按新极差
+    # 实算修正（v6）：库扩至 8 家（5 条 DEMO 档案，控制器裁定 2）。Task 5
+    # 实测分流（E 维齐备的 _target()）：裕能 hit（0.8117）+ 富临
+    # zero_disclosed 真实零触低配线 hit（0.8033）→ 反面教材 →
+    # not_referenceable（同级按总分降序）；德方 unknown 未定级（0.961）+
+    # 龙蟠/丰元 clear 正面参考（0.9261/0.9083）+ 新宙邦 clear 正面参考
+    # （0.6303）→ referenceable（同级按总分降序）；多氟多低相似（0.4722）
+    # → 行业背景 background；万润 coverage 0.35 INSUFFICIENT → 不入两列
+    # （background 备查）
     ranked = rank_matches([score_match(_target(), c, store)
                            for c in store["companies"]])
     split = split_matches(ranked, store)
-    assert [e["company_id"] for e in split["not_referenceable"]] == ["301358.SZ"]
-    assert [e["company_id"] for e in split["referenceable"]] == ["300769.SZ"]
+    assert [e["company_id"] for e in split["not_referenceable"]] == \
+        ["301358.SZ", "300432.SZ"]
+    assert [e["company_id"] for e in split["referenceable"]] == \
+        ["300769.SZ", "603906.SH", "002805.SZ", "300037.SZ"]
     two_cols = [e["company_id"] for e in split["referenceable"]
                 + split["not_referenceable"]]
     assert "688275.SH" not in two_cols                     # INSUFFICIENT 不入两列
-    assert "688275.SH" in [e["company_id"] for e in split["background"]]
+    background_ids = [e["company_id"] for e in split["background"]]
+    assert "688275.SH" in background_ids
+    assert "002407.SZ" in background_ids                   # 低相似 → 行业背景
     for col in ("referenceable", "not_referenceable", "background"):
         for e in split[col]:
             assert _required_entry_keys() <= set(e)
@@ -196,17 +206,25 @@ def test_run_analysis_injects_market_e(store):
 
 
 def test_run_analysis_form_run_restores_task5_trio(store):
-    # E 注入后的表单形态 run 恢复 Task 5 实测三分流（coverage 0.69/0.35/0.74）：
-    # 裕能 hit → not_referenceable；德方 unknown 未定级（0.74 ≥ 0.6）→
-    # referenceable；万润 INSUFFICIENT → 不入两列（background 备查）
+    # E 注入后的表单形态 run（coverage 0.69/0.35/0.74/0.88）：原
+    # ["301358.SZ"] / ["300769.SZ"] 断言系 3 家库口径，扩库后按新极差实算
+    # 修正（v6）：裕能 hit（0.8397）+ 富临 zero_disclosed 真实零 hit
+    # （0.8257）→ not_referenceable；德方 unknown 未定级（0.9331）+ 龙蟠/
+    # 丰元/新宙邦 clear 正面参考（0.9321/0.9237/0.6147，market E 注入后
+    # 实算）→ referenceable；万润 INSUFFICIENT → 不入两列（background 备
+    # 查）；多氟多低相似（0.4490）→ background
     r = run_analysis(CompanyForm(**base_form()), store,
                      llm=lambda m, **kw: "若参照裕能，则关注低配红线。")
-    assert [e["company_id"] for e in r["not_referenceable"]] == ["301358.SZ"]
-    assert [e["company_id"] for e in r["referenceable"]] == ["300769.SZ"]
+    assert [e["company_id"] for e in r["not_referenceable"]] == \
+        ["301358.SZ", "300432.SZ"]
+    assert [e["company_id"] for e in r["referenceable"]] == \
+        ["300769.SZ", "603906.SH", "002805.SZ", "300037.SZ"]
     two_cols = [e["company_id"] for e in r["referenceable"]
                 + r["not_referenceable"]]
     assert "688275.SH" not in two_cols
-    assert "688275.SH" in [e["company_id"] for e in r["background"]]
+    background_ids = [e["company_id"] for e in r["background"]]
+    assert "688275.SH" in background_ids
+    assert "002407.SZ" in background_ids                   # 低相似 → 行业背景
 
 
 # ---------------------------------------------------------------------------

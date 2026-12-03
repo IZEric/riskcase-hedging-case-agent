@@ -37,6 +37,22 @@
   裁定 A：系计划 fixture 缺陷，对照 Task 9 CompanyForm 该三项为填表必填），
   旗舰配对 coverage 实算 0.69 ≥ 0.6，锚点 0.88/0.55 两阶段假设均作废。
   本模块代码无改动，登记为口径演进备查。
+- v6（2026-12-03，扩库适配轮）：red_line_status 分级 fail-closed（控制器
+  2026-12-03 裁定）——v2"任一条目 DEMO_ASSUMPTION 即整体 unknown"收窄为
+  按 source_type 构成分档：全部条目均为 DEMO_ASSUMPTION → 照算红线（整档
+  仿真是自洽模拟叙事，红线结论随配对结果的 source_type 语境被上层披露）；
+  真实与仿真混合（既有 REAL/USER_PROVIDED 等非仿真条目又有 DEMO_ASSUMPTION）
+  → unknown（防仿真数据翻转真实企业红线结论）；全部 REAL → 照算（不变）；
+  空/全 None → unknown（不变）。
+  同期登记：d 极差扩库更新（控制器 2026-12-03 裁定 2）——案例库 3 家扩至
+  8 家（新增 002805/603906/300432/300037/002407 五条 DEMO_ASSUMPTION 档案），
+  数值型指标运行期 d 由 _d_for 取扩库后极差：B1 0.10（回退）→ 0.36、
+  B2 231.329844 → 324.247683、C3 0.30（回退）→ 0.78、D1 0.1256 → 0.3356、
+  D2 0.0618 → 0.1518、D3 0.093551 → 0.144665、E3 0.01 → 0.03；C4 不在
+  _d_for 取值口径内（C4 是现算比值，非 companies.indicators 原始键），恒用
+  回退值 0.10（不变）。d 是运行期取值、非登记参数，本模块代码零改动；
+  Task 3/5 已审锚点按新极差实算修正（测试注释留痕，仿 Task 3 的 0.75
+  修正先例）。
 """
 
 import math
@@ -186,12 +202,20 @@ def red_line_status(yearly: list[dict]) -> str:
 
     条目结构：{year, c1, c2, zero_disclosed, source_type}，逐年判定，跨年汇总。
 
-    判定顺序（控制器 2026-12-01 裁定）：
+    判定顺序（控制器 2026-12-01 裁定；1 之 source_type 分级为 2026-12-03
+    扩库适配轮裁定，v6）：
     0. 无任何年度数据 → unknown（fail-closed，"全部可算"不成立于零年度）。
-    1. 仿真拒绝（最优先，先于一切 hit 判定）：任一条目
-       source_type == "DEMO_ASSUMPTION" → 直接整体 unknown，与条目顺序
-       无关（真实年 hit 也不放行）。红线是定性结论，fail-closed，仿真
-       数据不得驱动红线结论（与 coverage 允许仿真参与不同）。
+    1. source_type 分级（v6）：
+       - 真实与仿真混合（既有 REAL/USER_PROVIDED 等非仿真条目，又有
+         DEMO_ASSUMPTION 条目）→ 直接整体 unknown，先于一切 hit 判定，
+         与条目顺序无关（真实年 hit 也不放行）——防仿真数据翻转真实
+         企业的红线结论；
+       - 全部条目均为 DEMO_ASSUMPTION → 照算红线（整档仿真是自洽模拟
+         叙事，红线结论随配对结果的 source_type 语境被上层披露，如建议
+         缺口声明的"仿真档案"提示）；
+       - 全部真实侧 → 照算（红线是定性结论；仿真数据不得驱动红线结论的
+         fail-closed 纪律收窄为混合档拒绝，与 coverage 允许仿真参与的
+         口径一致）。
     2. 真实零与缺失严格分离：zero_disclosed=True → 该年披露零持仓，
        c1/c2 的 None 按 0 计（0 < 1% 触低配线 → hit 路径）；
        缺失（None 且未声明零持仓）不按 0 计，对齐 §4.6 不插补纪律。
@@ -205,9 +229,13 @@ def red_line_status(yearly: list[dict]) -> str:
     """
     if not yearly:
         return "unknown"
-    # 仿真拒绝先于一切判定（控制器 2026-12-01 裁定）：任何条目是仿真就
-    # 整体 unknown，与条目顺序无关（真实年触线也不放行）。
-    if any(rec.get("source_type") == "DEMO_ASSUMPTION" for rec in yearly):
+    # v6 分级（控制器 2026-12-03 裁定）：混合档 fail-closed 先于一切 hit
+    # 判定——既有仿真又有非仿真条目 → 整体 unknown，与条目顺序无关（真实
+    # 年触线也不放行）；全仿真档照算（红线结论随配对结果 source_type 语境
+    # 被上层披露），全真实档照算（v2 原行为）。
+    types = [rec.get("source_type") for rec in yearly]
+    if any(t == "DEMO_ASSUMPTION" for t in types) and \
+            any(t != "DEMO_ASSUMPTION" for t in types):
         return "unknown"
     unknown_contrib = False
     for rec in yearly:
