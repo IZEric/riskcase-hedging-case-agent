@@ -77,7 +77,7 @@
 
 ## 数据规范
 
-- 数据文件统一 JSON 放 data/；data_store.py 按团队提供数据的实际格式适配，不预设字段名
+- 数据文件统一 JSON 放 data/（不纳入 Git；例外：data/demo_form.yaml 为演示入口，入版本库）；data_store.py 按团队提供数据的实际格式适配，不预设字段名
 - 仿真或假设数据必须标注 source_type = DEMO_ASSUMPTION，与已核实数据严格区分，回答中需向用户声明
 - 表间勾稽自洽：衍生品附注与财务表必须能重算出覆盖率，自洽测试不过的数据不许进问答
 - 公告/制度文本入库链路：pdfplumber 抽文本 → 分块（512/50）→ Ollama 嵌入 → ChromaDB；扫描版 PDF（抽不出文本）记入 data_gaps，不走 OCR 硬猜
