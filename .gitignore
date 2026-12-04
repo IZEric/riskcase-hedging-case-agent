@@ -35,3 +35,6 @@ RiskCase/
 
 # 本机快捷脚本（硬编码个人解释器路径）
 riskcase-app/cli.bat
+
+# Playwright MCP 测试产物
+.playwright-mcp/
