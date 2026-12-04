@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-
-const API = "http://localhost:8000";
+import { useRouter } from "next/navigation";
+import { API_BASE, apiFetch, getRole, getToken } from "@/lib/auth-client";
 
 type Settings = {
   api_key_configured: boolean;
@@ -11,7 +11,13 @@ type Settings = {
 };
 
 export default function SettingsPage() {
+  const router = useRouter();
   const [current, setCurrent] = useState<Settings | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    if (!getToken()) router.replace("/login");
+    else setIsAdmin(getRole() === "admin");
+  }, [router]);
   const [apiKey, setApiKey] = useState("");
   const [model, setModel] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
@@ -22,7 +28,7 @@ export default function SettingsPage() {
 
   const load = async () => {
     try {
-      const resp = await fetch(`${API}/api/settings`);
+      const resp = await apiFetch(`${API_BASE}/api/settings`);
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       setCurrent(await resp.json());
       setError("");
@@ -44,7 +50,7 @@ export default function SettingsPage() {
     setMessage("");
     setError("");
     try {
-      const resp = await fetch(`${API}/api/settings`, {
+      const resp = await apiFetch(`${API_BASE}/api/settings`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

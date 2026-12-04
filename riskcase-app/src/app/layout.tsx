@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import AuthNav from "@/components/auth-nav";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -10,6 +11,7 @@ export const metadata: Metadata = {
 const NAV = [
   { href: "/analyze", label: "风险分析" },
   { href: "/ask", label: "案例问答" },
+  { href: "/library", label: "案例库管理" },
   { href: "/settings", label: "设置" },
 ];
 
@@ -25,17 +27,20 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             >
               RiskCase 套保风险案例问答
             </Link>
-            <nav className="flex gap-1">
-              {NAV.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="cursor-pointer rounded-md px-3 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
+            <div className="flex items-center gap-3">
+              <nav className="flex gap-1">
+                {NAV.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="cursor-pointer rounded-md px-3 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+              </nav>
+              <AuthNav />
+            </div>
           </div>
         </header>
         <main className="mx-auto w-full max-w-4xl px-6 py-8">{children}</main>

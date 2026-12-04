@@ -322,7 +322,8 @@ AUDIENCE_BOSS_RULE = (
 )
 
 
-def build_advice_prompt(analysis: dict, audience: str = "analyst") -> str:
+def build_advice_prompt(analysis: dict, audience: str = "analyst",
+                        extra_docs: list[dict] | None = None) -> str:
     """纯函数：敞口分析 dict → 完整建议 prompt。
 
     内容仅三类结构化明细：matches 九键 JSON + 表单摘要 + 缺口清单，外加
@@ -341,8 +342,12 @@ def build_advice_prompt(analysis: dict, audience: str = "analyst") -> str:
     rules = ADVICE_RULES + ("\n" + AUDIENCE_BOSS_RULE if audience == "boss" else "")
     lines = ["【角色】企业套保风险分析助手，基于结构化明细撰写分析建议。",
              "【输出纪律】",
-             rules,
-             "【目标企业表单摘要】",
+             rules]
+    if extra_docs:
+        lines += ["【用户上传资料】（企业自行提供，视为已核实用户提供数据，"
+                  "引用时注明出自用户上传文件）"]
+        lines += [f"- {d['filename']}：{d['text'][:1500]}" for d in extra_docs]
+    lines += ["【目标企业表单摘要】",
              json.dumps(summary, ensure_ascii=False),
              f"【敞口判断】方向 {exposure.get('direction_code')}，"
              f"目标自身红线状态 {exposure.get('red_line_status') or '未判定'}",
@@ -426,7 +431,8 @@ def _unverified_note(flagged: list[str]) -> str:
 
 
 def run_analysis(form: CompanyForm, store: dict,
-                 llm: Callable = chat, audience: str = "analyst") -> dict:
+                 llm: Callable = chat, audience: str = "analyst",
+                 extra_docs: list[dict] | None = None) -> dict:
     """表单分析流主管线。
 
     敞口判断 → E 维共享行情注入（v2 裁定 1）→ 案例库逐企业 score_match →
@@ -464,7 +470,8 @@ def run_analysis(form: CompanyForm, store: dict,
                 "referenceable": split["referenceable"],
                 "not_referenceable": split["not_referenceable"],
                 "background": split["background"]}
-    prompt = build_advice_prompt(analysis, audience=audience)
+    prompt = build_advice_prompt(analysis, audience=audience,
+                                 extra_docs=extra_docs)
     messages = [{"role": "system", "content": prompt},
                 {"role": "user", "content": "请依据以上明细与纪律输出分析建议。"}]
     advice = llm(messages) or ""

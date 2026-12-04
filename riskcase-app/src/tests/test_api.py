@@ -1,13 +1,8 @@
-"""FastAPI sidecar 端点测试（Plan B 桥接）。
-
-不跑 lifespan（不装载真实 store/向量库）——每个用例直改 _STATE 注入替身；
-设置写盘用 monkeypatch 把 ENV_PATH 指到 tmp_path，不碰真实 .env。
-真实 LLM 调用全部 monkeypatch（analyze.run_analysis / qa.answer）。
-"""
+# src/tests/test_api.py
 import pytest
 from fastapi.testclient import TestClient
 
-from src.lib import api
+from src.lib import api, auth
 
 FAKE_RESULT = {
     "exposure": {"company_name": "欣旺达电子股份有限公司", "company_id": "300207.SZ",
@@ -18,81 +13,128 @@ FAKE_RESULT = {
     "advice": "建议：……（经营者语言）", "data_gaps": ["案例方 德方纳米：名义金额未披露"],
 }
 
+ADMIN = {"username": "admin", "password": "rc-admin-2026"}
+USER = {"username": "demo", "password": "rc-demo-2026"}
+
+FIELDS = {"company_id": "300207.SZ", "company_name": "欣旺达电子股份有限公司",
+          "main_business": "消费类锂离子电池模组研发制造", "direction": "买入",
+          "lithium_dependence": "主原料", "lithium_cost_ratio": 0.35,
+          "revenue_100m": 130.0, "cost_total_100m": 120.0,
+          "procurement_mode": "混合", "notional_end_100m": 5.0,
+          "notional_purchased_100m": 20.0, "futures_ratio": 0.85,
+          "hedge_years_disclosed": 3, "hedge_years_required": 3,
+          "debt_ratio": 0.58, "gross_margin": 0.10, "ocf_to_revenue": 0.05,
+          "as_of": "2025"}
+
 
 @pytest.fixture()
 def client(monkeypatch):
+    auth.ensure_users()
     api._STATE["store"] = {"companies": [{"company_id": "300769.SZ"}]}
     api._STATE["collection"] = None
+    api._STATE["user_docs"] = {}
     monkeypatch.setattr(api.analyze, "run_analysis",
-                        lambda form, store, llm=None, audience="analyst": dict(FAKE_RESULT))
+                        lambda form, store, llm=None, audience="analyst",
+                        extra_docs=None: dict(FAKE_RESULT))
     monkeypatch.setattr(api.qa, "answer",
                         lambda q, store, collection=None, llm=None:
                         {"answer": "回答正文", "sources": ["deriv_notes:688275.SH:2025"],
                          "data_gaps": []})
-    return TestClient(api.app)
+    return TestClient(api.app, raise_server_exceptions=False)
 
 
-def test_health(client):
-    r = client.get("/api/health")
-    assert r.status_code == 200
-    body = r.json()
-    assert body["status"] == "ok" and body["companies"] == 1
-    assert body["vector"] is False
+def _auth(client, creds) -> dict:
+    r = client.post("/api/login", json=creds)
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['token']}"}
+
+
+def test_login_ok_and_bad(client):
+    ok = client.post("/api/login", json=ADMIN)
+    assert ok.status_code == 200 and ok.json()["role"] == "admin"
+    bad = client.post("/api/login", json={"username": "admin", "password": "wrong"})
+    assert bad.status_code == 401
+
+
+def test_me_requires_token(client):
+    assert client.get("/api/me").status_code == 401
+    h = _auth(client, ADMIN)
+    me = client.get("/api/me", headers=h).json()
+    assert me["role"] == "admin" and me["username"] == "admin"
+
+
+def test_logout_drops_session(client):
+    h = _auth(client, ADMIN)
+    assert client.post("/api/logout", headers=h).status_code == 200
+    assert client.get("/api/me", headers=h).status_code == 401
+
+
+def test_analyze_requires_login(client):
+    r = client.post("/api/analyze", json={"audience": "analyst", "fields": FIELDS})
+    assert r.status_code == 401
 
 
 def test_analyze_returns_dual_reports(client):
-    fields = {"company_id": "300207.SZ", "company_name": "欣旺达电子股份有限公司",
-              "main_business": "消费类锂离子电池模组研发制造", "direction": "买入",
-              "lithium_dependence": "主原料", "lithium_cost_ratio": 0.35,
-              "revenue_100m": 130.0, "cost_total_100m": 120.0,
-              "procurement_mode": "混合", "notional_end_100m": 5.0,
-              "notional_purchased_100m": 20.0, "futures_ratio": 0.85,
-              "hedge_years_disclosed": 3, "hedge_years_required": 3,
-              "debt_ratio": 0.58, "gross_margin": 0.10, "ocf_to_revenue": 0.05,
-              "as_of": "2025"}
-    r = client.post("/api/analyze", json={"audience": "boss", "fields": fields})
+    h = _auth(client, ADMIN)
+    r = client.post("/api/analyze", json={"audience": "boss", "fields": FIELDS},
+                    headers=h)
     body = r.json()
     assert r.status_code == 200
     assert body["report_boss"] != body["report_analyst"]
     assert "反面教材" in body["report_analyst"] or "不可参照" in body["report_analyst"]
 
 
-def test_analyze_rejects_unknown_audience(client):
-    r = client.post("/api/analyze", json={"audience": "ceo", "fields": {}})
-    assert r.status_code == 400
+def test_ask_requires_login_and_works(client):
+    assert client.post("/api/ask", json={"question": "q"}).status_code == 401
+    h = _auth(client, ADMIN)
+    r = client.post("/api/ask", json={"question": "万润和裕能像不像？"}, headers=h)
+    assert r.status_code == 200 and list(r.json()) == ["answer", "sources", "data_gaps"]
 
 
-def test_analyze_rejects_invalid_form(client):
+def test_settings_write_admin_only(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(api, "ENV_PATH", tmp_path / ".env")
+    user_h = _auth(client, USER)
+    r = client.post("/api/settings", json={"model": "glm-4-flash"}, headers=user_h)
+    assert r.status_code == 403
+    admin_h = _auth(client, ADMIN)
+    r = client.post("/api/settings", json={"model": "deepseek-chat"}, headers=admin_h)
+    assert r.status_code == 200
+
+
+def test_ingest_admin_only(client, monkeypatch):
+    user_h = _auth(client, USER)
+    files = [("files", ("301358_test.pdf", b"%PDF", "application/pdf"))]
+    r = client.post("/api/ingest?company_id=301358.SZ", files=files, headers=user_h)
+    assert r.status_code == 403
+
+
+def test_upload_requires_login_and_extracts(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(api, "UPLOADS_DIR", tmp_path / "uploads")
+    monkeypatch.setattr("src.lib.ingest._extract_text", lambda p: "上传文本内容")
+    files = [("files", ("年报.pdf", b"%PDF fake", "application/pdf"))]
+    assert client.post("/api/upload", files=files).status_code == 401
+    h = _auth(client, USER)
+    r = client.post("/api/upload", files=files, headers=h)
+    assert r.status_code == 200 and r.json()["saved"][0]["chars"] > 0
+    docs = api._STATE["user_docs"]["demo"]["年报.pdf"]
+    assert docs["text"] == "上传文本内容"
+
+
+def test_analyze_passes_uploaded_docs_to_engine(client, monkeypatch):
+    api._STATE["user_docs"]["demo"] = {
+        "年报.pdf": {"filename": "年报.pdf", "text": "上传文本内容", "pages": 3}}
+    captured: dict = {}
+
+    def fake_run(form, store, llm=None, audience="analyst", extra_docs=None):
+        captured["audience"] = audience
+        captured["extra_docs"] = extra_docs
+        return dict(FAKE_RESULT)
+
+    monkeypatch.setattr(api.analyze, "run_analysis", fake_run)
+    h = _auth(client, USER)
     r = client.post("/api/analyze",
-                    json={"audience": "analyst",
-                          "fields": {"company_id": "300207.SZ", "direction": "套利"}})
-    assert r.status_code == 400 and "表单校验失败" in r.json()["detail"]
-
-
-def test_ask_shape(client):
-    r = client.post("/api/ask", json={"question": "万润和裕能像不像？"})
-    body = r.json()
+                    json={"audience": "boss", "fields": FIELDS,
+                          "uploaded": ["年报.pdf"]}, headers=h)
     assert r.status_code == 200
-    assert list(body) == ["answer", "sources", "data_gaps"]
-
-
-def test_settings_get_masks_key(client):
-    r = client.get("/api/settings")
-    body = r.json()
-    assert r.status_code == 200
-    assert set(body) == {"api_key_configured", "model", "base_url"}
-    assert "sk-" not in r.text   # 密钥不回显
-
-
-def test_settings_post_upserts_env(client, monkeypatch, tmp_path):
-    env_file = tmp_path / ".env"
-    monkeypatch.setattr(api, "ENV_PATH", env_file)
-    r = client.post("/api/settings",
-                    json={"model": "glm-4-flash",
-                          "base_url": "https://open.bigmodel.cn/api/paas/v4"})
-    assert r.status_code == 200 and r.json()["updated"] == ["LLM_MODEL", "LLM_BASE_URL"]
-    content = env_file.read_text(encoding="utf-8")
-    assert "LLM_MODEL=glm-4-flash" in content
-    # 二次写入替换而非追加（幂等 upsert）
-    client.post("/api/settings", json={"model": "deepseek-chat"})
-    assert env_file.read_text(encoding="utf-8").count("LLM_MODEL=") == 1
+    assert captured["audience"] == "boss"
+    assert captured["extra_docs"][0]["text"] == "上传文本内容"

@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { API_BASE, apiFetch, getToken } from "@/lib/auth-client";
 
 // 表单字段定义（与引擎 CompanyForm 一致；demo: true 的字段常用仿真值占位）
 type FieldDef = {
@@ -15,11 +17,12 @@ type FieldDef = {
 const FIELDS: FieldDef[] = [
   { name: "company_id", label: "证券代码", type: "text", group: "基本信息" },
   { name: "company_name", label: "企业全称", type: "text", group: "基本信息" },
+  { name: "commodity", label: "商品品种", type: "text", group: "基本信息" },
   { name: "main_business", label: "主营业务", type: "text", group: "基本信息" },
   { name: "as_of", label: "基准日（如 2025）", type: "text", group: "基本信息" },
   { name: "direction", label: "敞口方向", type: "select", options: ["买入", "卖出"], group: "经营与敞口" },
-  { name: "lithium_dependence", label: "碳酸锂依赖程度", type: "select", options: ["主原料", "辅料之一", "边缘"], group: "经营与敞口" },
-  { name: "lithium_cost_ratio", label: "碳酸锂成本占比（0-1）", type: "number", group: "经营与敞口" },
+  { name: "lithium_dependence", label: "商品依赖程度", type: "select", options: ["主原料", "辅料之一", "边缘"], group: "经营与敞口" },
+  { name: "lithium_cost_ratio", label: "商品成本占比（0-1）", type: "number", group: "经营与敞口" },
   { name: "revenue_100m", label: "年营收（亿元）", type: "number", group: "经营与敞口" },
   { name: "cost_total_100m", label: "营业成本（亿元）", type: "number", group: "经营与敞口" },
   { name: "procurement_mode", label: "采购模式", type: "select", options: ["长协为主", "混合", "散单为主"], group: "经营与敞口" },
@@ -36,6 +39,8 @@ const FIELDS: FieldDef[] = [
 const GROUPS = ["基本信息", "经营与敞口", "套保情况", "财务韧性"];
 const API = "http://localhost:8000";
 
+type UploadedDoc = { filename: string; chars: number; scanned: boolean };
+
 type AnalysisResult = {
   report_analyst: string;
   report_boss: string;
@@ -43,15 +48,48 @@ type AnalysisResult = {
 };
 
 export default function AnalyzePage() {
-  const [values, setValues] = useState<Record<string, string>>({ direction: "买入", lithium_dependence: "主原料", procurement_mode: "混合", as_of: "2025", hedge_years_required: "3" });
+  const router = useRouter();
+  const [values, setValues] = useState<Record<string, string>>({
+    commodity: "碳酸锂",
+    direction: "买入",
+    lithium_dependence: "主原料",
+    procurement_mode: "混合",
+    as_of: "2025",
+    hedge_years_required: "3",
+  });
   const [audience, setAudience] = useState<"analyst" | "boss">("analyst");
-  const [view, setView] = useState<"boss" | "analyst">("boss");
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [uploaded, setUploaded] = useState<UploadedDoc[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  // 认证守卫：未登录跳登录页（真正的权限校验在后端 401）
+  useEffect(() => {
+    if (!getToken()) router.replace("/login");
+  }, [router]);
 
   const setField = (name: string, value: string) =>
     setValues((v) => ({ ...v, [name]: value }));
+
+  const uploadFiles = async (files: FileList) => {
+    if (!files.length) return;
+    setUploading(true);
+    setError("");
+    try {
+      const fd = new FormData();
+      for (const f of files) fd.append("files", f);
+      const resp = await apiFetch(`${API_BASE}/api/upload`, { method: "POST", body: fd });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const body = await resp.json();
+      setUploaded((u) => [...u, ...body.saved]);
+    } catch (exc) {
+      setError(exc instanceof Error ? exc.message : "上传失败");
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const submit = async () => {
     setLoading(true);
@@ -64,11 +102,15 @@ export default function AnalyzePage() {
         if (v === "") continue;
         fields[k] = numeric.has(k) ? Number(v) : v;
       }
-      const resp = await fetch(`${API}/api/analyze`, {
+      const resp = await apiFetch(`${API_BASE}/api/analyze`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ audience, fields }),
+        body: JSON.stringify({ audience, fields, uploaded: uploaded.map((u) => u.filename) }),
       });
+      if (resp.status === 401) {
+        router.replace("/login");
+        return;
+      }
       if (!resp.ok) {
         const detail = (await resp.json().catch(() => null))?.detail;
         throw new Error(detail ?? `HTTP ${resp.status}`);
@@ -85,7 +127,10 @@ export default function AnalyzePage() {
     }
   };
 
-  const report = result ? (view === "boss" ? result.report_boss : result.report_analyst) : "";
+  const report = audience === "boss" ? result?.report_boss : result?.report_analyst;
+
+  const inputCls =
+    "mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-cyan-600 focus:outline-none focus:ring-1 focus:ring-cyan-600";
 
   return (
     <div>
@@ -93,6 +138,46 @@ export default function AnalyzePage() {
       <p className="mt-2 text-slate-600">
         填写企业资料生成风险快报；结论由确定性规则计算，大模型仅负责解读。
       </p>
+
+      {/* 用户上传自己企业的 PDF（年报/公告等）——仅本页可传，案例库上传为管理员专属 */}
+      <div className="mt-6 rounded-lg border border-slate-200 bg-white p-6">
+        <div className="text-sm font-medium text-slate-900">上传企业资料（PDF）</div>
+        <p className="mt-1 text-xs text-slate-500">
+          年报、套保公告等——文本将作为用户上传资料进入当次分析，并标注来源出处。
+        </p>
+        <div className="mt-3 flex items-center gap-3">
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".pdf"
+            multiple
+            className="hidden"
+            onChange={(e) => e.target.files && uploadFiles(e.target.files)}
+          />
+          <button
+            onClick={() => fileRef.current?.click()}
+            disabled={uploading}
+            className="cursor-pointer rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 transition-colors hover:border-cyan-600 disabled:opacity-60"
+          >
+            {uploading ? "上传中…" : "选择 PDF 文件"}
+          </button>
+          {uploaded.length > 0 && (
+            <span className="text-sm text-emerald-700">
+              已上传 {uploaded.length} 份
+              {uploaded.some((u) => u.scanned) && "（含扫描件，已登记不参与分析）"}
+            </span>
+          )}
+        </div>
+        {uploaded.length > 0 && (
+          <ul className="mt-2 text-xs text-slate-500">
+            {uploaded.map((u) => (
+              <li key={u.filename}>
+                {u.filename}（{u.chars} 字符{u.scanned ? "，扫描件" : ""}）
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       <div className="mt-6 rounded-lg border border-slate-200 bg-white p-6">
         {GROUPS.map((group) => (
@@ -109,7 +194,7 @@ export default function AnalyzePage() {
                     <select
                       value={values[f.name] ?? ""}
                       onChange={(e) => setField(f.name, e.target.value)}
-                      className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-cyan-600 focus:outline-none focus:ring-1 focus:ring-cyan-600"
+                      className={inputCls}
                     >
                       <option value="">请选择</option>
                       {f.options!.map((opt) => (
@@ -122,7 +207,7 @@ export default function AnalyzePage() {
                       step="any"
                       value={values[f.name] ?? ""}
                       onChange={(e) => setField(f.name, e.target.value)}
-                      className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-cyan-600 focus:outline-none focus:ring-1 focus:ring-cyan-600"
+                      className={inputCls}
                     />
                   )}
                 </label>
@@ -150,7 +235,7 @@ export default function AnalyzePage() {
             disabled={loading}
             className="ml-auto cursor-pointer rounded-md bg-cyan-600 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {loading ? "分析中…（含真实模型调用）" : "生成风险报告"}
+            {loading ? "分析中…" : "生成风险报告"}
           </button>
         </div>
         {error && <p className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
@@ -158,23 +243,7 @@ export default function AnalyzePage() {
 
       {result && (
         <div className="mt-8">
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-slate-700">查看版本：</span>
-            {([["boss", "经营者版"], ["analyst", "专业版"]] as const).map(([v, label]) => (
-              <button
-                key={v}
-                onClick={() => setView(v)}
-                className={`cursor-pointer rounded-md px-3 py-1.5 text-sm transition-colors ${
-                  view === v
-                    ? "bg-cyan-600 text-white"
-                    : "border border-slate-300 text-slate-600 hover:border-cyan-600"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <pre className="mt-3 whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-5 text-sm leading-relaxed">
+          <pre className="whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-5 text-sm leading-relaxed">
             {report}
           </pre>
         </div>

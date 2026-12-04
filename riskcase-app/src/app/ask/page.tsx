@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
-
-const API = "http://localhost:8000";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { API_BASE, apiFetch, getToken } from "@/lib/auth-client";
 
 type QA = {
   question: string;
@@ -12,7 +12,11 @@ type QA = {
 };
 
 export default function AskPage() {
+  const router = useRouter();
   const [question, setQuestion] = useState("");
+  useEffect(() => {
+    if (!getToken()) router.replace("/login");
+  }, [router]);
   const [history, setHistory] = useState<QA[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -23,7 +27,7 @@ export default function AskPage() {
     setLoading(true);
     setError("");
     try {
-      const resp = await fetch(`${API}/api/ask`, {
+      const resp = await apiFetch(`${API_BASE}/api/ask`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: q }),
