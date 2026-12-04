@@ -21,7 +21,7 @@ RiskCase 回答一个问题：**这家企业的套保操作，能参照谁、不
 | --- | --- |
 | 业务语言 | Python |
 | 大模型 | DeepSeek（可配置换任何 OpenAI 兼容服务） |
-| 语义检索 | Ollama bge-m3 + ChromaDB |
+| 语义检索 | Ollama bge-m3 + numpy 向量检索（本地） |
 | 文档解析 | pdfplumber |
 | 前端 | Next.js + Tailwind CSS + shadcn/ui |
 | 数据存储 | JSON 文件 + 本地向量库 |

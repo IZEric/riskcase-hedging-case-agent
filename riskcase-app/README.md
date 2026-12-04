@@ -34,7 +34,7 @@ pip install -r requirements.txt
 验证（逐个 import，报 `ModuleNotFoundError` 见下方"常见坑"第 1 行）：
 
 ```bash
-python -c "import openai, pydantic, yaml, tenacity, chromadb, ollama, pdfplumber; print('deps ok')"
+python -c "import openai, pydantic, yaml, tenacity, numpy, ollama, pdfplumber; print('deps ok')"
 ```
 
 ### 2. 配置 DeepSeek API key
@@ -151,7 +151,7 @@ npm run dev
 | --- | --- | --- |
 | `data/*.json` | 案例库六个数据表：`companies.json`（企业档案）、`financials.json`（财务指标）、`deriv_notes.json`（衍生品附注）、`announcements.json`（公告摘要）、`match_results.json`（预匹配结果）、`market_reference.json`（行情基准） | 团队内部数据，需向团队索取；放入 `data/` 即生效。缺个别表按空表处理不报错，唯独 `companies.json` 缺失（案例库为空）会让 `analyze`/`ask` 直接报错 |
 | `data/demo_form.yaml` | 欣旺达演示表单——**唯一例外，已入 Git**，clone 即有，`analyze` 的演示入口 | 无需获取 |
-| `vector_store/` | ChromaDB 持久向量库（本机实测约 2800 块，三家公司公告） | 可由第 4 步 ingest 重建，前提是有公告 PDF 语料 |
+| `vector_store/` | 本地向量库（numpy 落盘，本机实测约 2800 块，三家公司公告） | 可由第 4 步 ingest 重建，前提是有公告 PDF 语料 |
 | `../RiskCase/01_原始资料/` | 公告 PDF 等原始语料 | 团队内部数据，仓库外留存 |
 
 进 Git 的代码与文档：`src/`（引擎与测试）、`data/demo_form.yaml`、`CLAUDE.md`（项目宪法，含数据规范与可审计红线）、`docs/superpowers/`（设计文档与实施计划）、`requirements.txt`、`.env.example`、`check_env.py`。
