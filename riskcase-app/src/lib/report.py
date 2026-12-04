@@ -209,6 +209,9 @@ def _render_boss(result: dict) -> str:
             out.append(f"  {e.get('company_name')}：{_boss_entry(e, 'bg')}")
         out.append("")
 
+    advice = (result.get("advice") or "").strip()
+    out += ["", "【给经营者的建议】", _THIN, advice or "暂无数据"]
+
     # 缺口串来自 Task 9 确定性拼接（含 C1/C2、E 维等代码）——boss 版白话替换
     gap_plain_rules = {"C1/C2": "套保覆盖程度与动用力度",
                        "C1": "年末套保覆盖程度",
