@@ -38,7 +38,7 @@ DEPENDENCIES = {
     "pydantic": "pydantic",
     "yaml": "PyYAML",
     "tenacity": "tenacity",
-    "chromadb": "chromadb",
+    "numpy": "numpy",
     "ollama": "ollama",
     "pdfplumber": "pdfplumber",
 }

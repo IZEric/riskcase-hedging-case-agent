@@ -44,15 +44,10 @@ async def lifespan(_app: FastAPI):
 
 
 def _load_collection():
-    """问答向量路装载（vector_store 缺失/打开失败 → None，退结构化单路）。"""
-    vs = PROJECT_ROOT / "vector_store"
-    if not vs.exists():
-        return None
-    try:
-        import chromadb  # 延迟导入：仅问答向量路需要
-        return chromadb.PersistentClient(path=str(vs)).get_collection("announcements")
-    except Exception:
-        return None
+    """问答向量路装载（vstore.load：vector_store 未重建 → None，退结构化单路）。"""
+    from src.lib import vstore
+
+    return vstore.load()
 
 
 class AnalyzeRequest(BaseModel):

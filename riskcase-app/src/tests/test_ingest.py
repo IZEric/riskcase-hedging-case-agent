@@ -1,8 +1,7 @@
 # src/tests/test_ingest.py
-import sys, types
-
 import pytest
 
+from src.lib import vstore
 from src.lib.ingest import embed_text, ingest_all, pdf_to_chunks, pdf_to_chunks_text
 
 
@@ -52,44 +51,25 @@ def test_embedding_dim_1024():
     assert len(emb) == 1024
 
 
-class FakeCollection:
-    def __init__(self, upserts):
-        self._upserts = upserts
-        self.metadata: dict | None = None
-
-    def upsert(self, ids, embeddings, documents, metadatas):
-        self._upserts.append((list(ids), list(metadatas)))
-
-
 def test_ingest_all_claims_own_company_files_only(monkeypatch, tmp_path):
-    # 三家公司共用一个公告目录：ingest_all 按文件名前缀认领，不得把别家公告挂到本公司名下
+    # 三家公司共用一个公告目录：ingest_all 按文件名前缀认领，不得把别家公告挂到本公司名下。
+    # 向量库改为 numpy 落盘（vstore.save），测试捕获 save 入参验证。
     for name in ("301358_a.pdf", "688275_b.pdf", "002709_c.pdf"):
         (tmp_path / name).write_bytes(b"")
     monkeypatch.setattr("src.lib.ingest._extract_text", lambda p: "字" * 1300)
     monkeypatch.setattr("src.lib.ingest.embed_text", lambda t: [0.0] * 1024)
-    upserts: list = []
-    create_kwargs: dict = {}
+    captured: dict = {}
 
-    def fake_get_or_create(name, metadata=None):
-        create_kwargs["name"] = name
-        create_kwargs["metadata"] = metadata
-        col = FakeCollection(upserts)
-        col.metadata = metadata  # ingest_all 建库后校验 hnsw:space
-        return col
-
-    fake_chromadb = types.SimpleNamespace(
-        PersistentClient=lambda path: types.SimpleNamespace(
-            get_or_create_collection=fake_get_or_create
-        )
-    )
-    monkeypatch.setitem(sys.modules, "chromadb", fake_chromadb)
+    monkeypatch.setattr(vstore, "save",
+                        lambda vectors, rows: captured.update(vectors=vectors, rows=rows))
 
     r1 = ingest_all({"301358.SZ": str(tmp_path), "688275.SH": str(tmp_path)})
+    rows = captured["rows"]
     assert r1["indexed"] == 6  # 每份 PDF 1300 字 → 3 块，两公司各 1 份
-    assert create_kwargs["metadata"] == {"hnsw:space": "cosine"}  # bge-m3 用余弦空间，不用默认 L2
-    companies = {m["company_id"] for _, ms in upserts for m in ms}
+    companies = {row["company_id"] for row in rows}
     assert companies == {"301358.SZ", "688275.SH"}  # 002709_c.pdf 未被任何映射认领
-    assert all(m["chunk_id"].startswith(f'{m["company_id"]}:') for _, ms in upserts for m in ms)
+    assert all(row["source_id"].startswith('announcements:') for row in rows)
+    assert all(row["company_id"] in row["source_id"] for row in rows)  # 公司归属入 source_id
 
     r2 = ingest_all({"301358.SZ": str(tmp_path), "688275.SH": str(tmp_path)})
     assert r2 == r1  # 幂等：重复跑结果一致

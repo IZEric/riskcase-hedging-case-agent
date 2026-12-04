@@ -222,32 +222,14 @@ def _embed(text: str) -> list[float]:
         return embed_text(text)
 
 
-def _vector_source_id(raw_id: str, meta: dict) -> str:
-    """真 Chroma 的 id 是 sha1 哈希，出处优先用 metadata.chunk_id（公司:文件#块）还原。"""
-    if raw_id.startswith("announcements:"):
-        return raw_id
-    chunk_id = str(meta.get("chunk_id") or "")
-    if chunk_id:
-        return f"announcements:{chunk_id}"
-    return f"announcements:{raw_id}" if raw_id else "announcements:unknown"
-
-
 def _vector_hits(question: str, collection, k: int, matched: list[dict]) -> list[dict]:
-    """向量路（裁定 4）：锁定公司按 company_id $in 过滤，未锁定全库查询；
-    n_results=k，检索层不做任何阈值截断，结果顺序即 chroma cosine 距离序。"""
-    kwargs = {"query_embeddings": [_embed(question)], "n_results": k}
-    if matched:
-        kwargs["where"] = {"company_id": {"$in": [c.get("company_id") for c in matched]}}
-    res = collection.query(**kwargs) or {}
-    docs = (res.get("documents") or [[]])[0]
-    metas = (res.get("metadatas") or [[]])[0]
-    ids = (res.get("ids") or [[]])[0]
-    hits = []
-    for j, doc in enumerate(docs):
-        meta = metas[j] if j < len(metas) and metas[j] else {}
-        raw = str(ids[j]) if j < len(ids) else ""
-        hits.append({"text": doc, "source_id": _vector_source_id(raw, meta), "source_type": "announcements"})
-    return hits
+    """向量路（collection = vstore.load() 句柄 {"matrix", "rows"} 或 None）：
+    numpy 暴力余弦 top-k；锁定公司按 company_id 过滤，未锁定全库；
+    顺序即相似度降序，检索层不做阈值截断（余弦分值与分档阈值不同域）。"""
+    from src.lib import vstore
+
+    company_ids = [c.get("company_id") for c in matched] or None
+    return vstore.query(collection, _embed(question), k, company_ids)
 
 
 def _merge_hits(structured: list[dict], vector: list[dict] | None) -> list[dict]:

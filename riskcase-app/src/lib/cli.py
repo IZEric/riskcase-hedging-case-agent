@@ -29,10 +29,9 @@ from pathlib import Path
 import yaml
 from pydantic import ValidationError
 
-from src.lib import analyze, qa, report
+from src.lib import analyze, qa, report, vstore
 from src.lib.analyze import CompanyForm
 from src.lib.data_store import load_all
-from src.lib.ingest import COLLECTION_NAME, VECTOR_STORE_DIR
 
 REPL_PROMPT = "问> "
 EXIT_WORDS = ("exit", "quit")
@@ -95,18 +94,13 @@ def _print_answer(result: dict) -> None:
 def _load_collection():
     """向量库惰性装载（壳的 I/O 装配）。
 
-    vector_store/ 不存在或打开失败 → None：问答退结构化单路，stderr 提示。
+    vector_store/ 未重建 → None：问答退结构化单路，stderr 提示。
     """
-    if not Path(VECTOR_STORE_DIR).exists():
-        print(f"[提示] 向量库目录 {VECTOR_STORE_DIR} 不存在，问答仅走结构化检索"
+    handle = vstore.load()
+    if handle is None:
+        print("[提示] 向量库未重建（vector_store/ 缺失），问答仅走结构化检索"
               "（公告原文路不可用）", file=sys.stderr)
-        return None
-    try:
-        import chromadb  # 延迟导入：REPL/ask 才需要向量路
-        return chromadb.PersistentClient(path=VECTOR_STORE_DIR).get_collection(COLLECTION_NAME)
-    except Exception as exc:
-        print(f"[提示] 向量库打开失败（{exc}），问答仅走结构化检索", file=sys.stderr)
-        return None
+    return handle
 
 
 def _cmd_analyze(form_path: str, audience: str | None = None) -> int:
