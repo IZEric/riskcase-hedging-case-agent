@@ -175,18 +175,30 @@ def _structured_hits(route: str, matched: list[dict], store: dict) -> list[dict]
         if route in ("profile", "similarity", "general"):
             rows.append({"text": _render_company(c), "source_id": f"companies:{cid}", "source_type": "companies"})
         if route in ("hedge", "similarity", "general"):
-            for r in _by_year_desc(store.get("deriv_notes", []), cid):
-                rows.append({
-                    "text": _render_deriv_notes(r, name),
-                    "source_id": f"deriv_notes:{cid}:{r.get('year')}",
-                    "source_type": "deriv_notes",
-                })
-            for r in _by_year_desc(store.get("financials", []), cid):
-                rows.append({
-                    "text": _render_financials(r, name),
-                    "source_id": f"financials:{cid}:{r.get('year')}",
-                    "source_type": "financials",
-                })
+            # 路由感知排序（2026-12-03 负责人实测两轮校准）：
+            # hedge → 套保附注行在前（套保专项是主资料）；general/similarity →
+            # 财务行在前（年度序列是营收类问题的主资料）
+            # 三分排序（2026-12-03 负责人实测两轮校准）：hedge 套保附注先行；
+            # general 财务先行（营收/年度序列是自由问题的主资料）；
+            # similarity 维持既有校准序（companies→deriv→fin，Task 10 测试锚定）
+            if route == "hedge":
+                prim_t, sec_t = "deriv_notes", "financials"
+            elif route == "general":
+                prim_t, sec_t = "financials", "deriv_notes"
+            else:
+                prim_t, sec_t = "deriv_notes", "financials"
+            prim = _by_year_desc(store.get(prim_t, []), cid)
+            sec = _by_year_desc(store.get(sec_t, []), cid)
+            renderers = {"financials": _render_financials,
+                         "deriv_notes": _render_deriv_notes}
+            for r in prim:
+                rows.append({"text": renderers[prim_t](r, name),
+                             "source_id": f"{prim_t}:{cid}:{r.get('year')}",
+                             "source_type": prim_t})
+            for r in sec:
+                rows.append({"text": renderers[sec_t](r, name),
+                             "source_id": f"{sec_t}:{cid}:{r.get('year')}",
+                             "source_type": sec_t})
         if route in ("similarity", "general"):
             for r in store.get("announcements", []):
                 if r.get("company_id") != cid:

@@ -1,0 +1,25 @@
+- generic [ref=f1e1]:
+  - banner [ref=f1e2]:
+    - generic [ref=f1e3]:
+      - link "RiskCase 套保风险案例问答" [ref=f1e4] [cursor=pointer]:
+        - /url: /
+      - navigation [ref=f1e5]:
+        - link "风险分析" [ref=f1e6] [cursor=pointer]:
+          - /url: /analyze
+        - link "案例问答" [ref=f1e7] [cursor=pointer]:
+          - /url: /ask
+        - link "设置" [ref=f1e8] [cursor=pointer]:
+          - /url: /settings
+  - main [ref=f1e9]:
+    - generic [ref=f1e10]:
+      - heading "案例问答" [level=1] [ref=f1e11]
+      - paragraph [ref=f1e12]: 围绕案例库自由提问——每条回答带已核验的原文出处与数据缺口声明。
+      - generic [ref=f1e13]:
+        - textbox "例如：万润和裕能的风险像不像？" [active] [ref=f1e14]
+        - button "提问" [disabled] [ref=f1e15]
+      - generic [ref=f1e19]:
+        - generic [ref=f1e20]: 问：裕能近年的营收状况如何
+        - generic [ref=f1e21]: "**声明：本系统数据为仿真数据，以下内容仅供演示参考，不构成任何投资建议。** 根据检索资料，湖南裕能（301358.SZ）2025年营业收入为 **346.247683 亿元**（来源：financials:301358.SZ:2025，数据类型 REAL）。 关于其他年度营收：检索资料中仅提供了 2025 年的营业收入数据，2023、2024 年的营收数据**暂无数据**，存在数据缺口。"
+  - contentinfo [ref=f1e18]: 结论由确定性规则计算生成；标注“仿真”的数据仅作演示用途。
+  - button "Open Next.js Dev Tools" [ref=f1e27] [cursor=pointer]
+  - alert [ref=f1e31]

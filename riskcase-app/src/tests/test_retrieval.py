@@ -85,7 +85,8 @@ def test_quota_keeps_vector_slots_when_structured_full(store):
     handle = _handle(rows)
     hits = retrieve("万润的期末覆盖率是多少", store, collection=handle)
     assert len(hits) == 8
-    assert hits[0]["source_id"] == "deriv_notes:688275.SH:2025"  # brief 锚点：首条 deriv 行不变
+    # 排序裁定（2026-12-03 三分）：hedge 路附注行在前（套保专项是主资料）
+    assert hits[0]["source_id"] == "deriv_notes:688275.SH:2025"
     assert [h["source_type"] for h in hits[:5]] == ["deriv_notes", "deriv_notes", "deriv_notes", "financials", "financials"]
     assert all(h["source_type"] == "announcements" for h in hits[5:])
     assert sum(1 for h in hits if h["source_type"] == "announcements") == 3
