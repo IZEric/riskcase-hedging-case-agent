@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import FormattedText from "@/components/formatted-text";
 import { API_BASE, apiFetch, getToken } from "@/lib/auth-client";
 
 // 表单字段定义（与引擎 CompanyForm 一致；demo: true 的字段常用仿真值占位）
@@ -127,7 +128,11 @@ export default function AnalyzePage() {
     }
   };
 
-  const report = audience === "boss" ? result?.report_boss : result?.report_analyst;
+  const report = result
+    ? audience === "boss"
+      ? result.report_boss
+      : result.report_analyst
+    : "";
 
   const inputCls =
     "mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-cyan-600 focus:outline-none focus:ring-1 focus:ring-cyan-600";
@@ -243,9 +248,10 @@ export default function AnalyzePage() {
 
       {result && (
         <div className="mt-8">
-          <pre className="whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-5 text-sm leading-relaxed">
-            {report}
-          </pre>
+          <FormattedText
+            text={report}
+            className="whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-5 text-sm leading-relaxed"
+          />
         </div>
       )}
     </div>

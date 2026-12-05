@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import FormattedText from "@/components/formatted-text";
 import { API_BASE, apiFetch, getToken } from "@/lib/auth-client";
 
 type QA = {
@@ -76,9 +77,10 @@ export default function AskPage() {
         {history.map((qa, i) => (
           <div key={i} className="rounded-lg border border-slate-200 bg-white p-5">
             <div className="text-sm font-medium text-cyan-700">问：{qa.question}</div>
-            <div className="mt-3 whitespace-pre-wrap text-sm leading-relaxed">
-              {qa.answer || "暂无数据"}
-            </div>
+            <FormattedText
+              text={qa.answer || "暂无数据"}
+              className="mt-3 whitespace-pre-wrap text-sm leading-relaxed"
+            />
             {qa.sources.length > 0 && (
               <div className="mt-3 text-xs text-slate-500">
                 来源：

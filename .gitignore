@@ -38,3 +38,6 @@ riskcase-app/cli.bat
 
 # Playwright MCP 测试产物
 .playwright-mcp/
+
+# 用户上传的企业资料 PDF
+uploads/
