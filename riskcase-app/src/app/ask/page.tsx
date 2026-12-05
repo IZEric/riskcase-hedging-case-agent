@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import FormattedText from "@/components/formatted-text";
+import Markdown from "@/components/markdown";
 import { API_BASE, apiFetch, getToken } from "@/lib/auth-client";
 
 type QA = {
@@ -77,10 +77,8 @@ export default function AskPage() {
         {history.map((qa, i) => (
           <div key={i} className="rounded-lg border border-slate-200 bg-white p-5">
             <div className="text-sm font-medium text-cyan-700">问：{qa.question}</div>
-            <FormattedText
-              text={qa.answer || "暂无数据"}
-              className="mt-3 whitespace-pre-wrap text-sm leading-relaxed"
-            />
+            <Markdown text={qa.answer || "暂无数据"}
+                       className="mt-3 whitespace-pre-wrap text-sm leading-relaxed [&_strong]:font-semibold [&_strong]:text-red-600 [&_h2]:mt-4 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-slate-900 [&_h3]:mt-3 [&_h3]:font-semibold [&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-slate-300 [&_td]:px-2 [&_td]:py-1" />
             {qa.sources.length > 0 && (
               <div className="mt-3 text-xs text-slate-500">
                 来源：

@@ -82,6 +82,36 @@ def _analyst_list(title: str, entries: list) -> list[str]:
     return out
 
 
+
+# 指标含义对照（2026-12-03 负责人需求：报告中出现的因子代码在尾部备注含义）
+GLOSSARY: list[tuple[str, str]] = [
+    ("G1", "商品同链准入（案例与目标为同一商品产业链）"),
+    ("G2", "方向同侧准入（同为买入或同为卖出）"),
+    ("A3", "价格传导同步度（毛利率与商品价格的滚动相关）"),
+    ("A4", "商品依赖等级（主原料/辅料之一/边缘）"),
+    ("B1", "商品成本占比（占营业成本比重）"),
+    ("B2", "营收规模对比"),
+    ("B3", "采购模式（长协为主/混合/散单为主）"),
+    ("C1", "年末覆盖率（期末名义金额/营业成本）"),
+    ("C2", "换手覆盖率（本期购入名义金额/营业成本）"),
+    ("C3", "期货占衍生品比例"),
+    ("C4", "套保连续性（披露年数/应披露年数）"),
+    ("D1", "资产负债率"),
+    ("D2", "毛利率"),
+    ("D3", "经营现金流/营收"),
+    ("E1", "价格历史分位（基准日价格在近年的相对位置）"),
+    ("E2", "波动历史分位（波动率在近年的相对位置）"),
+    ("E3", "基差率（现货与期货价差）"),
+]
+
+
+def _glossary_lines() -> list[str]:
+    out = ["", "【附录：指标含义对照】", _THIN]
+    out += [f"  {code}　{meaning}" for code, meaning in GLOSSARY]
+    return out
+
+
+
 def _render_analyst(result: dict) -> str:
     exp = result.get("exposure") or {}
     out = [_LINE,
@@ -93,7 +123,7 @@ def _render_analyst(result: dict) -> str:
            _LINE,
            "【一、敞口判断】",
            f"- 方向：{exp.get('direction') or '?'}（{exp.get('direction_code') or '?'}）",
-           f"- 覆盖率现算：C1={_pct(exp.get('c1'))}、C2={_pct(exp.get('c2'))}",
+           f"- 覆盖率：C1={_pct(exp.get('c1'))}、C2={_pct(exp.get('c2'))}",
            f"- 红线线值：{_red_line_values()}",
            f"- 目标自身红线状态：{exp.get('red_line_status') or '未判定'}"]
     out += _analyst_list("【二、可参照清单】（正面参考 / 未定级，可参照其披露与操作）",

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import FormattedText from "@/components/formatted-text";
+import Markdown from "@/components/markdown";
 import { API_BASE, apiFetch, getToken } from "@/lib/auth-client";
 
 // 表单字段定义（与引擎 CompanyForm 一致；demo: true 的字段常用仿真值占位）
@@ -248,10 +248,9 @@ export default function AnalyzePage() {
 
       {result && (
         <div className="mt-8">
-          <FormattedText
-            text={report}
-            className="whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-5 text-sm leading-relaxed"
-          />
+          <div className="rounded-lg border border-slate-200 bg-white p-5 text-sm leading-relaxed [&_strong]:font-semibold [&_strong]:text-red-600 [&_h2]:mt-4 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-slate-900 [&_h3]:mt-3 [&_h3]:font-semibold [&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-slate-300 [&_td]:px-2 [&_td]:py-1">
+            <Markdown text={report} />
+          </div>
         </div>
       )}
     </div>
