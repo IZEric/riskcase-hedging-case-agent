@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useRequireAuth } from "@/lib/auth-client";
 
 const ENTRIES = [
   {
@@ -19,6 +22,8 @@ const ENTRIES = [
 ];
 
 export default function Home() {
+  const ready = useRequireAuth();
+  if (!ready) return null;
   return (
     <div>
       <h1 className="text-2xl font-semibold">RiskCase</h1>

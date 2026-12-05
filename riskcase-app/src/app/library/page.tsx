@@ -1,28 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { API_BASE, apiFetch, getRole, getToken } from "@/lib/auth-client";
+import { API_BASE, apiFetch, clearSession, useRequireAuth } from "@/lib/auth-client";
 
 export default function LibraryPage() {
   const router = useRouter();
+  // 认证 + 管理员守卫：/api/me 服务器侧验证会话与角色（服务端 403 兜底）
+  const ready = useRequireAuth("admin");
   const [companyCode, setCompanyCode] = useState("");
   const [files, setFiles] = useState<FileList | null>(null);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<string>("");
   const [error, setError] = useState("");
-  const [denied, setDenied] = useState(false);
-
-  // 认证 + 管理员守卫（服务端 403 兜底）
-  useEffect(() => {
-    if (!getToken()) {
-      router.replace("/login");
-      return;
-    }
-    if (getRole() !== "admin") {
-      setDenied(true);
-    }
-  }, [router]);
 
   const ingest = async () => {
     const code = companyCode.split(".")[0].trim();
@@ -38,6 +28,11 @@ export default function LibraryPage() {
         method: "POST",
         body: fd,
       });
+      if (resp.status === 401) {
+        clearSession();
+        router.replace("/login");
+        return;
+      }
       if (!resp.ok) {
         const detail = (await resp.json().catch(() => null))?.detail;
         throw new Error(detail ?? `HTTP ${resp.status}`);
@@ -54,13 +49,8 @@ export default function LibraryPage() {
   const inputCls =
     "mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-cyan-600 focus:outline-none focus:ring-1 focus:ring-cyan-600";
 
-  if (denied) {
-    return (
-      <div className="rounded-lg border border-amber-300 bg-amber-50 p-6 text-sm text-amber-800">
-        案例库扩充为管理员功能——请使用管理员账号登录。
-      </div>
-    );
-  }
+  // 会话与角色校验通过前不渲染页面内容
+  if (!ready) return null;
 
   return (
     <div>

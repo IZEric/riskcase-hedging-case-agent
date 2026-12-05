@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Markdown from "@/components/markdown";
-import { API_BASE, apiFetch, getToken } from "@/lib/auth-client";
+import { API_BASE, apiFetch, clearSession, useRequireAuth } from "@/lib/auth-client";
 
 type QA = {
   question: string;
@@ -14,10 +14,9 @@ type QA = {
 
 export default function AskPage() {
   const router = useRouter();
+  // 认证守卫：/api/me 服务器侧验证会话，未登录/失效/后端不可达回登录页
+  const ready = useRequireAuth();
   const [question, setQuestion] = useState("");
-  useEffect(() => {
-    if (!getToken()) router.replace("/login");
-  }, [router]);
   const [history, setHistory] = useState<QA[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -33,20 +32,33 @@ export default function AskPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: q }),
       });
+      if (resp.status === 401) {
+        clearSession();
+        router.replace("/login");
+        return;
+      }
       if (!resp.ok) {
-        throw new Error(`HTTP ${resp.status}`);
+        throw new Error(`查询失败（HTTP ${resp.status}）`);
       }
       const body = await resp.json();
       setHistory((h) => [...h, { question: q, ...body }]);
       setQuestion("");
-    } catch {
-      setError(
-        "无法连接引擎 API 或调用失败——请确认后端已启动（uvicorn src.lib.api:app --port 8000）且 Ollama 在运行。"
-      );
+    } catch (exc) {
+      if (exc instanceof TypeError) {
+        // fetch 网络层失败才报"无法连接"；HTTP 错误在上面已带状态码抛出
+        setError(
+          "无法连接引擎 API——请确认后端已启动（uvicorn src.lib.api:app --port 8000）且 Ollama 在运行。"
+        );
+      } else {
+        setError(exc instanceof Error ? exc.message : "查询失败");
+      }
     } finally {
       setLoading(false);
     }
   };
+
+  // 会话校验通过前不渲染页面内容
+  if (!ready) return null;
 
   return (
     <div>

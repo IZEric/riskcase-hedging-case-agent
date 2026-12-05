@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Markdown from "@/components/markdown";
-import { API_BASE, apiFetch, getToken } from "@/lib/auth-client";
+import { API_BASE, apiFetch, useRequireAuth } from "@/lib/auth-client";
 
 // 表单字段定义（与引擎 CompanyForm 一致；demo: true 的字段常用仿真值占位）
 type FieldDef = {
@@ -50,6 +50,8 @@ type AnalysisResult = {
 
 export default function AnalyzePage() {
   const router = useRouter();
+  // 认证守卫：/api/me 服务器侧验证会话（token 存在不等于有效），未登录/失效回登录页
+  const ready = useRequireAuth();
   const [values, setValues] = useState<Record<string, string>>({
     commodity: "碳酸锂",
     direction: "买入",
@@ -66,11 +68,6 @@ export default function AnalyzePage() {
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  // 认证守卫：未登录跳登录页（真正的权限校验在后端 401）
-  useEffect(() => {
-    if (!getToken()) router.replace("/login");
-  }, [router]);
-
   const setField = (name: string, value: string) =>
     setValues((v) => ({ ...v, [name]: value }));
 
@@ -82,7 +79,11 @@ export default function AnalyzePage() {
       const fd = new FormData();
       for (const f of files) fd.append("files", f);
       const resp = await apiFetch(`${API_BASE}/api/upload`, { method: "POST", body: fd });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      if (resp.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      if (!resp.ok) throw new Error(`上传失败（HTTP ${resp.status}）`);
       const body = await resp.json();
       setUploaded((u) => [...u, ...body.saved]);
     } catch (exc) {
@@ -118,11 +119,12 @@ export default function AnalyzePage() {
       }
       setResult(await resp.json());
     } catch (exc) {
-      setError(
-        exc instanceof Error && exc.message.startsWith("表单")
-          ? exc.message
-          : "无法连接引擎 API——请确认后端已启动：uvicorn src.lib.api:app --port 8000"
-      );
+      if (exc instanceof TypeError) {
+        // fetch 网络层失败（后端没启动/CORS）——只有这种情况才报"无法连接"
+        setError("无法连接引擎 API——请确认后端已启动：uvicorn src.lib.api:app --port 8000");
+      } else {
+        setError(exc instanceof Error ? exc.message : "分析失败");
+      }
     } finally {
       setLoading(false);
     }
@@ -136,6 +138,9 @@ export default function AnalyzePage() {
 
   const inputCls =
     "mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-cyan-600 focus:outline-none focus:ring-1 focus:ring-cyan-600";
+
+  // 会话校验通过前不渲染页面内容（避免受保护表单闪现）
+  if (!ready) return null;
 
   return (
     <div>

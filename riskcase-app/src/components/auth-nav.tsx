@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { API_BASE, clearSession, getToken, getUsername } from "@/lib/auth-client";
+import { API_BASE, apiFetch, clearSession, getToken } from "@/lib/auth-client";
 
 export default function AuthNav() {
+  const router = useRouter();
   const [username, setUsername] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
 
@@ -14,12 +16,21 @@ export default function AuthNav() {
       setChecked(true);
       return;
     }
-    fetch(`${API_BASE}/api/me`, { headers: { Authorization: `Bearer ${token}` } })
+    // 用 token 向服务器确认会话有效（后端重启会清空内存会话，localStorage 里的旧 token 已失效）
+    apiFetch(`${API_BASE}/api/me`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((u) => setUsername(u.username))
-      .catch(() => {})
+      .catch(() => clearSession()) // 失效/后端不可达：清掉本地残留会话，导航栏显示"登录"
       .finally(() => setChecked(true));
   }, []);
+
+  const logout = () => {
+    // 带 Bearer 头调用 /api/logout，服务端真正吊销会话；再清本地并回登录页
+    apiFetch(`${API_BASE}/api/logout`, { method: "POST" }).catch(() => {});
+    clearSession();
+    setUsername(null);
+    router.replace("/login");
+  };
 
   if (!checked) return <span className="text-xs text-slate-400">…</span>;
   if (!username) {
@@ -36,11 +47,7 @@ export default function AuthNav() {
     <div className="flex items-center gap-2 text-sm">
       <span className="text-slate-600">{username}</span>
       <button
-        onClick={() => {
-          fetch(`${API_BASE}/api/logout`, { method: "POST" }).catch(() => {});
-          clearSession();
-          setUsername(null);
-        }}
+        onClick={logout}
         className="cursor-pointer rounded-md border border-slate-300 px-2.5 py-1 text-xs text-slate-600 transition-colors hover:border-slate-500"
       >
         退出

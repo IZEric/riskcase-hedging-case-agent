@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { API_BASE, apiFetch, getRole, getToken } from "@/lib/auth-client";
+import { API_BASE, apiFetch, clearSession, useRequireAuth } from "@/lib/auth-client";
 
 type Settings = {
   api_key_configured: boolean;
@@ -10,14 +10,13 @@ type Settings = {
   base_url: string;
 };
 
+const CONNECT_HINT = "无法连接引擎 API——请确认后端已启动：uvicorn src.lib.api:app --port 8000";
+
 export default function SettingsPage() {
   const router = useRouter();
+  // 认证守卫：任何已登录用户可查看设置（GET 后端允许 admin/user），保存仅限管理员
+  const ready = useRequireAuth();
   const [current, setCurrent] = useState<Settings | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
-  useEffect(() => {
-    if (!getToken()) router.replace("/login");
-    else setIsAdmin(getRole() === "admin");
-  }, [router]);
   const [apiKey, setApiKey] = useState("");
   const [model, setModel] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
@@ -29,13 +28,17 @@ export default function SettingsPage() {
   const load = async () => {
     try {
       const resp = await apiFetch(`${API_BASE}/api/settings`);
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      if (resp.status === 401) {
+        clearSession();
+        router.replace("/login");
+        return;
+      }
+      if (!resp.ok) throw new Error(`读取失败（HTTP ${resp.status}）`);
       setCurrent(await resp.json());
       setError("");
-    } catch {
-      setError(
-        "无法连接引擎 API——请确认后端已启动：uvicorn src.lib.api:app --port 8000"
-      );
+    } catch (exc) {
+      // fetch 网络层失败才报"无法连接"；HTTP 错误带状态码显示
+      setError(exc instanceof TypeError ? CONNECT_HINT : exc instanceof Error ? exc.message : "读取失败");
     } finally {
       setLoading(false);
     }
@@ -43,6 +46,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const save = async () => {
@@ -59,13 +63,21 @@ export default function SettingsPage() {
           base_url: baseUrl || null,
         }),
       });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      if (resp.status === 401) {
+        clearSession();
+        router.replace("/login");
+        return;
+      }
+      if (!resp.ok) {
+        const detail = (await resp.json().catch(() => null))?.detail;
+        throw new Error(detail ?? `保存失败（HTTP ${resp.status}）`);
+      }
       const body = await resp.json();
       setMessage(`已更新并写入 .env：${body.updated.join("、")}`);
       setApiKey("");
       await load();
     } catch (exc) {
-      setError(exc instanceof Error ? exc.message : "保存失败");
+      setError(exc instanceof TypeError ? CONNECT_HINT : exc instanceof Error ? exc.message : "保存失败");
     } finally {
       setSaving(false);
     }
@@ -73,6 +85,9 @@ export default function SettingsPage() {
 
   const inputCls =
     "mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-cyan-600 focus:outline-none focus:ring-1 focus:ring-cyan-600";
+
+  // 会话校验通过前不渲染页面内容
+  if (!ready) return null;
 
   return (
     <div>
@@ -132,7 +147,7 @@ export default function SettingsPage() {
             />
           </label>
           <p className="text-xs text-slate-400">
-            写入位置：riskcase-app/.env（已被 gitignore，不会上传 GitHub）。
+            写入位置：riskcase-app/.env（已被 gitignore，不会上传 GitHub）。保存仅限管理员账号。
           </p>
           <button
             onClick={save}
