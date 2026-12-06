@@ -16,10 +16,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "riskcase-app"
 OUT_DIR = ROOT / "99_归档"
-OUT_ZIP = OUT_DIR / "Risk Case套保风险案例智能问答应用.zip"
-TOP = "Risk Case套保风险案例智能问答应用"  # zip 内顶层目录名
+OUT_ZIP = OUT_DIR / "RiskCase套保风险案例智能问答引擎.zip"
+TOP = "RiskCase套保风险案例智能问答引擎"  # zip 内顶层目录名
 
-README_NOTE = """# Risk Case套保风险案例智能问答应用——提交包说明
+README_NOTE = """# RiskCase套保风险案例智能问答引擎——提交包说明
 
 ## 这是什么
 
@@ -34,7 +34,7 @@ README_NOTE = """# Risk Case套保风险案例智能问答应用——提交包�
 环境要求：Python ≥ 3.10、Node.js ≥ 18、DeepSeek API key、Ollama bge-m3（问答向量路）。
 
 ```bash
-cd "Risk Case套保风险案例智能问答应用/riskcase-app"
+cd "RiskCase套保风险案例智能问答引擎/riskcase-app"
 pip install -r requirements.txt && npm install
 
 # 终端 1：引擎 API（localhost:8000）
