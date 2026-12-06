@@ -19,7 +19,7 @@ OUT_DIR = ROOT / "99_归档"
 OUT_ZIP = OUT_DIR / "Risk Case套保风险案例智能问答应用.zip"
 TOP = "Risk Case套保风险案例智能问答应用"  # zip 内顶层目录名
 
-README_NOTE = """# RiskCase 套保风险案例问答引擎——提交包说明
+README_NOTE = """# Risk Case套保风险案例智能问答应用——提交包说明
 
 ## 这是什么
 
@@ -52,15 +52,26 @@ npm run dev
 
 登录管理员后在「设置」页填入 DeepSeek API key（写本地 .env，即时生效）。
 
-## 本包已含可运行数据（仓库里 gitignore 的部分）
+## 案例库数据在哪（基座组装必读）
 
-- `riskcase-app/data/*.json`：案例库六表（湖南裕能、万润新能为真实转录，
-  其余为仿真档案并自动声明）——`users.json` 不含，后端首启自动种入内置账号
-- `riskcase-app/vector_store/`：numpy 向量库（vectors.npy + rows.json，约 2700 块公告语料）
+案例库**随包分发**，位于 `riskcase-app/data/`，无需另行获取：
+
+| 文件 | 内容 |
+| --- | --- |
+| `data/companies.json` | 企业档案 **8 家**：湖南裕能（301358.SZ）、万润新能（688275.SH）为**真实年报/公告转录**（每条数值附引文与页码），其余 6 家为仿真档案（整体 `DEMO_ASSUMPTION` 标注） |
+| `data/financials.json` | 2021–2025 年度财务序列（营收/成本/毛利率/负债率/现金流，逐条带来源） |
+| `data/deriv_notes.json` | 衍生品附注（名义金额，覆盖率 C1/C2 可复算自洽） |
+| `data/announcements.json` | 套保公告摘要 |
+| `data/market_reference.json` | 行情基准（E1 价格分位 / E2 波动分位 / E3 基差率，2025 实算） |
+| `vector_store/vectors.npy + rows.json` | 公告语义检索向量库（约 2700 块 × 1024 维） |
+
+基座组装直接读取 `riskcase-app/data/`；字段语义与数据规范见 `riskcase-app/CLAUDE.md`。
+> 注意：`data/users.json` 不在包内，后端首次启动自动种入上表两个内置账号。
+
+## 其余说明
+
 - `riskcase-app/logs/llm_calls.jsonl`：LLM 调用台账（每次调用的 prompt/输出哈希，可审计证据）
-
-**不包含**：`.env`（请自备 DeepSeek key）、公告 PDF 原始语料（向量库已建好，
-重建才需要）、`uploads/`（运行时用户上传目录，自动创建）。
+- **不包含**：`.env`（请自备 DeepSeek key）、公告 PDF 原始语料（向量库已建好，重建才需要）、`uploads/`（运行时自动创建）
 
 ## 测试
 
@@ -81,6 +92,15 @@ python -m src.lib.cli ask "万润和裕能的风险像不像？"
 
 def main():
     # 1) git archive 主分支 → 内存 tar → 解到 zip 条目（跳过 .git 天然不存在）
+    # 提交包剔除清单：过程材料与开发工具不随包提交
+    SKIP_TOP = {"01_报告与任务单", "02_脚本与检查", "03_外部报回", ".claude"}
+    KEEP_DOCS = {  # 00_项目文档 白名单（其余为取数任务书等过程文档）
+        "RiskCase_输入输出与相似度量化方案_2026-11-20.md",
+        "RiskCase_项目简报_2026-12-03.md",
+        "RiskCase_项目简报_2026-12-03.docx",
+        "RiskCase_项目简报.docx",
+        "RiskCase_遗留与后续_2026-12-03.md",
+    }
     tar_bytes = subprocess.run(
         ["git", "archive", "--format=tar", "main"],
         cwd=ROOT, check=True, capture_output=True,
@@ -90,7 +110,12 @@ def main():
         for m in tf.getmembers():
             if not m.isfile():
                 continue
-            name = m.name.split("/", 1)[1] if "/" in m.name else m.name
+            name = m.name  # git archive 成员名即仓库相对路径，绝不能再剥前缀
+            top = name.split("/", 1)[0]
+            if top in SKIP_TOP:
+                continue
+            if top == "00_项目文档" and "/" in name and Path(name).name not in KEEP_DOCS:
+                continue
             entries[name] = tf.extractfile(m).read()
 
     # 2) 叠加可运行资产
