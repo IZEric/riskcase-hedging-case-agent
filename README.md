@@ -29,7 +29,32 @@ RiskCase 回答一个问题：**这家企业的套保操作，能参照谁、不
 
 ## 快速开始
 
-环境要求：Python ≥ 3.10、DeepSeek API key、Ollama（问答向量路）。
+环境要求：Python ≥ 3.10、Node.js ≥ 18、DeepSeek API key、Ollama（问答向量路）。
+
+### 方式一：Web 应用（推荐）
+
+```bash
+cd riskcase-app
+pip install -r requirements.txt && npm install
+
+# 终端 1：引擎 API（localhost:8000）
+python -m uvicorn src.lib.api:app --port 8000
+# 终端 2：前端（localhost:3000）
+npm run dev
+```
+
+浏览器打开 **http://localhost:3000**，用内置账号登录（首次启动后端自动创建账号文件）：
+
+| 账号 | 密码 | 角色 | 能做什么 |
+| --- | --- | --- | --- |
+| `admin` | `rc-admin-2026` | 管理员 | 风险分析 / 案例问答 / 设置（API 密钥与模型）/ 案例库扩充（上传公告入库）、问答数据缺口可见 |
+| `demo` | `rc-demo-2026` | 普通用户 | 风险分析 / 案例问答 |
+
+登录后先到**设置页**填入 DeepSeek API key（写本地 `.env` 即时生效；也可提前把 key 写进 `.env`，模板见 [.env.example](riskcase-app/.env.example)）。
+
+> `data/` 案例库数据与 `vector_store/` 不随仓库分发，clone 后需向团队获取（见下文"数据与密钥说明"）；缺数据时应用可启动，但分析/问答会报缺数据。
+
+### 方式二：命令行 CLI
 
 ```bash
 cd riskcase-app

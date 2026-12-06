@@ -9,7 +9,7 @@ RiskCase 回答一个问题：**这家企业的套保操作，能参照谁、不
 - **相似度框架**：商品同链、方向同侧两道一票否决门槛 + 五维十五指标加权评分，独立判定红线状态（覆盖率过低 = 几乎无套保 / 过高 = 超配投机嫌疑），高相似且触红线判为反面教材置于首位；
 - **可审计纪律**：相似度、覆盖率、红线判定全部由确定性代码完成，LLM（DeepSeek）只做解释不算分；回答中的每个数字必须能在检索资料中找到，引用原句必须逐字命中来源，资料没有的答"暂无数据"，禁止编造。
 
-本仓库当前可运行的入口全部是 **Python CLI**（`src/lib/cli.py`）；`src/app/` 下的 Next.js 前端尚未实装，`package.json` 仅为占位，**不要**试图 `npm run dev`。
+本仓库有两个可用入口：**Python CLI**（`src/lib/cli.py`，命令行分析与问答）与 **Web 应用**（`src/app/` Next.js 前端 + `src/lib/api.py` FastAPI sidecar，含登录与角色权限，快速启动见第 7 节）。
 
 ## 环境要求
 
@@ -103,7 +103,7 @@ python -c "from src.lib.ingest import ingest_all; r = ingest_all({'301358.SZ': '
 python -m pytest src/tests -q
 ```
 
-预期：**有数据全过**（本机基线 102 passed）；**无数据部分用例 skip 不报错**——102 个用例中 49 个依赖 `data/` 数据表，缺数据时 conftest 自动 skip 并给指引，其余 53 个纯逻辑用例任何环境都应全过。大量 skip 不是故障，按第 6 步补数据即可消掉。
+预期：**有数据全过**（本机基线 117 passed）；**无数据部分用例自动 skip 不报错**——依赖 `data/` 数据表的用例缺数据时 conftest 自动 skip 并给指引，纯逻辑用例任何环境都应全过。大量 skip 不是故障，按"数据文件说明"一节补数据即可消掉。
 
 ### 6. 运行
 
@@ -120,23 +120,42 @@ python -m src.lib.cli
 
 注意：`analyze` 和 `ask` 都要调 DeepSeek API（key 未配会报 `DEEPSEEK_API_KEY 未设置`）；两者同时要求 `data/companies.json` 存在（案例库为空会直接报错拒绝出报告，这是 fail-loud 设计，不会静默输出"匹配 0 家"）。
 
-### 7. Web 界面（可选）
+### 7. Web 界面快速启动
 
-前端为 Next.js（依赖 `npm install` 先行），配合 FastAPI sidecar 双进程运行：
+前端为 Next.js + 登录权限体系，配合 FastAPI sidecar 双进程运行：
 
 ```bash
+npm install                    # 首次需要
+
 # 终端 1：引擎 API（localhost:8000）
-uvicorn src.lib.api:app --port 8000
+python -m uvicorn src.lib.api:app --port 8000
 # 终端 2：前端（localhost:3000）
 npm run dev
 ```
 
-浏览器打开 http://localhost:3000 ——三个入口：风险分析（表单 + 读者身份选择 + 双版本报告）、案例问答、设置（API 密钥 / 模型 / 服务地址，写 .env 即时生效）。构建产物验证：`npm run build`。
+浏览器打开 http://localhost:3000，会先落到登录页（任何页面都有登录守卫）。内置账号由后端首次启动时自动种入 `data/users.json`：
+
+| 账号 | 密码 | 角色 |
+| --- | --- | --- |
+| `admin` | `rc-admin-2026` | 管理员 |
+| `demo` | `rc-demo-2026` | 普通用户 |
+
+页面一览：
+
+| 页面 | 说明 | 权限 |
+| --- | --- | --- |
+| 风险分析 | 18 字段企业资料表 + 上传自家 PDF + 报告读者身份（专业分析师 / 企业管理者）双版本报告 | 登录即可 |
+| 案例问答 | 自然语言提问，回答带原文出处；数据缺口行仅管理员可见 | 登录即可 |
+| 设置 | DeepSeek API 密钥 / 模型 / 服务地址，写入 `.env` 即时生效；**推荐在这里配 key**，无需手改文件 | 登录可看，保存仅管理员 |
+| 案例库扩充 | 上传公告 PDF 入库（重建向量库，需独占执行） | 仅管理员 |
+
+会话保存在浏览器 localStorage，后端重启后需重新登录（登录守卫会把失效会话自动弹回登录页）。构建产物验证：`npm run build`。
 
 ## 常见坑速查表（负责人实测）
 
 | 症状 | 原因 | 解法 |
 | --- | --- | --- |
+| `uvicorn` 命令未找到（启动 Web 界面时） | pip 安装的 Scripts 目录不在 PATH | 统一用 `python -m uvicorn src.lib.api:app --port 8000`（与快速启动第 7 节一致） |
 | `ModuleNotFoundError: No module named 'yaml'` | 依赖装到了**另一个** Python 解释器上——最常见是 conda base 抢占了 `python` 指向（或 Windows Store 版），`pip` 和你运行的 `python` 不是同一个 | `python -c "import sys; print(sys.executable)"` 确认指向，用**同一个**解释器装依赖（`python -m pip install -r requirements.txt`）；或 `conda config --set auto_activate_base false` 后把目标解释器目录加进 PATH |
 | `pip install` 报 `ERROR: No matching distribution found for ... from versions: none` | 解释器版本过旧（< 3.10 装不上新包）或镜像源未同步该版本 | 升级 Python ≥ 3.10，或换官方源 `pip install -r requirements.txt -i https://pypi.org/simple` |
 | `ask` 报 Ollama 连接错误（`Connection refused` / `Max retries exceeded`，host 127.0.0.1:11434） | Ollama 应用没启动，或 `bge-m3` 模型没拉 | 启动 Ollama 应用（确认任务栏图标在跑）+ `ollama pull bge-m3` |
