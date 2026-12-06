@@ -48,6 +48,61 @@ type AnalysisResult = {
   [key: string]: unknown;
 };
 
+// 报告文本（引擎终端排版）→ 网页呈现：首行拆为标题+元信息徽章，
+// 【小节】转 ## 标题，去掉 ==== / ---- 分隔线，普通行尾双空格强制换行。
+// 仅呈现层转换，引擎输出与 CLI 排版不变。
+function prettifyReport(text: string): { title: string; chips: string[]; notes: string[]; bodyMd: string } {
+  const lines = text.split("\n");
+  const isSep = (s: string) => /^[=\-]{6,}\s*$/.test(s.trim());
+  let i = 0;
+  while (i < lines.length && (isSep(lines[i]) || !lines[i].trim())) i += 1;
+  const parts: string[] = [(lines[i] ?? "").trim()];
+  i += 1;
+  // 跳过分隔线/空行，收集到第一个【小节】为止（至多标题+两行元信息）
+  while (i < lines.length && !lines[i].trim().startsWith("【") && parts.length < 3) {
+    const t = lines[i].trim();
+    if (t && !isSep(lines[i])) parts.push(t);
+    i += 1;
+  }
+  const flat = parts
+    .join("｜")
+    .split("｜")
+    .map((s) => {
+      // 只剥"不成对"的括号（boss 版元信息行整体被（…）包裹；成对括号如企业代码保留）
+      let t = s.trim();
+      if (t.startsWith("（") && !t.includes("）")) t = t.slice(1);
+      if (t.endsWith("）") && !t.includes("（")) t = t.slice(0, -1);
+      return t;
+    })
+    .filter(Boolean);
+  const title = flat[0] ?? "分析报告";
+  const rest = flat.slice(1);
+  const chips = rest.filter((p) => p.length <= 20);
+  const notes = rest.filter((p) => p.length > 20);
+  const body: string[] = [];
+  for (const raw of lines.slice(i)) {
+    const t = raw.trim();
+    if (isSep(raw)) continue;
+    const head = t.match(/^【([^】]+)】\s*(.*)$/);
+    if (head) {
+      body.push(`## ${head[1]}`);
+      if (head[2].trim()) body.push(`${head[2].trim()}  `);
+      continue;
+    }
+    if (!t) {
+      body.push("");
+      continue;
+    }
+    // 列表 / 表格 / 引用 / 标题保持原样；其余普通文本行去缩进并强制换行
+    if (/^([-*+]|\d+[.、]|>|#|\|)/.test(t)) {
+      body.push(t);
+    } else {
+      body.push(`${t}  `);
+    }
+  }
+  return { title, chips, notes, bodyMd: body.join("\n") };
+}
+
 export default function AnalyzePage() {
   const router = useRouter();
   // 认证守卫：/api/me 服务器侧验证会话（token 存在不等于有效），未登录/失效回登录页
@@ -135,6 +190,7 @@ export default function AnalyzePage() {
       ? result.report_boss
       : result.report_analyst
     : "";
+  const pretty = prettifyReport(report);
 
   const inputCls =
     "mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-cyan-600 focus:outline-none focus:ring-1 focus:ring-cyan-600";
@@ -253,8 +309,26 @@ export default function AnalyzePage() {
 
       {result && (
         <div className="mt-8">
-          <div className="rounded-lg border border-slate-200 bg-white p-5 text-sm leading-relaxed [&_strong]:font-semibold [&_strong]:text-red-600 [&_h2]:mt-4 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-slate-900 [&_h3]:mt-3 [&_h3]:font-semibold [&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-slate-300 [&_td]:px-2 [&_td]:py-1">
-            <Markdown text={report} />
+          <div className="rounded-lg border border-slate-200 bg-white p-6">
+            <h2 className="text-lg font-semibold text-slate-900">{pretty.title}</h2>
+            {pretty.chips.length > 0 && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {pretty.chips.map((c) => (
+                  <span
+                    key={c}
+                    className="rounded-full bg-cyan-50 px-2.5 py-0.5 text-xs text-cyan-800"
+                  >
+                    {c}
+                  </span>
+                ))}
+              </div>
+            )}
+            {pretty.notes.length > 0 && (
+              <p className="mt-2 text-xs text-slate-400">{pretty.notes.join("；")}</p>
+            )}
+            <div className="mt-4 border-t border-slate-100 pt-4 text-sm leading-relaxed [&_h2]:mt-5 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-slate-900 [&_h3]:mt-3 [&_h3]:font-semibold [&_strong]:font-semibold [&_strong]:text-red-600 [&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-slate-300 [&_td]:px-2 [&_td]:py-1">
+              <Markdown text={pretty.bodyMd} />
+            </div>
           </div>
         </div>
       )}

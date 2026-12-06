@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Markdown from "@/components/markdown";
-import { API_BASE, apiFetch, clearSession, useRequireAuth } from "@/lib/auth-client";
+import { API_BASE, apiFetch, clearSession, getRole, useRequireAuth } from "@/lib/auth-client";
 
 type QA = {
   question: string;
@@ -20,6 +20,11 @@ export default function AskPage() {
   const [history, setHistory] = useState<QA[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  // 数据缺口仅管理员可见（普通用户界面不展示诊断信息）——客户端计算，避免 SSR 触碰 localStorage
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    setIsAdmin(getRole() === "admin");
+  }, []);
 
   const submit = async () => {
     const q = question.trim();
@@ -99,7 +104,7 @@ export default function AskPage() {
                 ))}
               </div>
             )}
-            {qa.data_gaps.length > 0 && (
+            {isAdmin && qa.data_gaps.length > 0 && (
               <div className="mt-2 text-xs text-amber-700">
                 数据缺口：{qa.data_gaps.join("；")}
               </div>
