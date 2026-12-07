@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Markdown from "@/components/markdown";
+import SimilarityScatter, { type ScatterDot } from "@/components/similarity-scatter";
 import { API_BASE, apiFetch, useRequireAuth } from "@/lib/auth-client";
 
 // 表单字段定义（与引擎 CompanyForm 一致；demo: true 的字段常用仿真值占位）
@@ -45,6 +46,7 @@ type UploadedDoc = { filename: string; chars: number; scanned: boolean };
 type AnalysisResult = {
   report_analyst: string;
   report_boss: string;
+  scatter?: ScatterDot[];
   [key: string]: unknown;
 };
 
@@ -306,6 +308,18 @@ export default function AnalyzePage() {
         </div>
         {error && <p className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       </div>
+
+      {result && (result.scatter?.length ?? 0) > 0 && (
+        <div className="mt-8 rounded-lg border border-slate-200 bg-white p-6">
+          <h2 className="text-lg font-semibold">相似企业点阵图</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            横轴 = 与本企业的风险相似度，纵轴 = 案例企业年末套保覆盖率 C1；悬停查看明细，点击圆点进入企业档案页（Wiki）。
+          </p>
+          <div className="mt-3">
+            <SimilarityScatter dots={result.scatter ?? []} />
+          </div>
+        </div>
+      )}
 
       {result && (
         <div className="mt-8">

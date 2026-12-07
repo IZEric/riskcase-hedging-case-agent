@@ -20,7 +20,7 @@ from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ValidationError
 
-from src.lib import analyze, auth, qa, report, vstore
+from src.lib import analyze, auth, company_view, qa, report, vstore
 from src.lib.analyze import CompanyForm
 from src.lib.data_store import load_all
 
@@ -172,8 +172,26 @@ def analyze_endpoint(req: AnalyzeRequest,
     except RuntimeError as exc:  # 案例库为空等 fail-loud
         raise HTTPException(500, str(exc)) from exc
     return {**result,
+            "scatter": company_view.scatter_from_result(result),
             "report_analyst": report.render_report(result, "analyst"),
             "report_boss": report.render_report(result, "boss")}
+
+
+@app.get("/api/companies")
+def companies_endpoint(user: dict = Depends(require_roles("admin", "user"))) -> dict:
+    """案例库总览：全部企业卡片（覆盖率与红线状态，确定性计算）。"""
+    return {"companies": [company_view.company_card(c, _STATE["store"])
+                          for c in (_STATE["store"].get("companies") or [])]}
+
+
+@app.get("/api/company/{company_id}")
+def company_detail_endpoint(company_id: str,
+                            user: dict = Depends(require_roles("admin", "user"))) -> dict:
+    """企业 Wiki 详情：档案 + 指标 + 缺口 + 相似企业 top N（确定性算分）。"""
+    detail = company_view.company_detail(company_id, _STATE["store"])
+    if detail is None:
+        raise HTTPException(404, f"案例库中不存在企业：{company_id}")
+    return detail
 
 
 @app.post("/api/ask")
