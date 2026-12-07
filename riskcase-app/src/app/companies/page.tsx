@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { API_BASE, apiFetch, useRequireAuth } from "@/lib/auth-client";
+import { pct, redLabel, redCls, sourceLabel, sourceCls } from "@/lib/format";
 
 type Card = {
   company_id: string;
@@ -16,32 +17,6 @@ type Card = {
   c2: number | null;
   red_line_status: string;
 };
-
-export function pct(v: number | null): string {
-  return v == null ? "未披露" : `${Math.round(v * 10000) / 100}%`;
-}
-
-export function redLabel(s: string): string {
-  return s === "hit_low" ? "红线：低配"
-       : s === "hit_high" ? "红线：超配"
-       : s === "clear" ? "红线：带内"
-       : "红线：未定";
-}
-
-export function redCls(s: string): string {
-  return s.startsWith("hit") ? "bg-red-50 text-red-700 border-red-200"
-       : s === "clear" ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-       : "bg-slate-50 text-slate-500 border-slate-200";
-}
-
-export function sourceLabel(s: string): string {
-  return s === "REAL" ? "真实转录" : "仿真档案";
-}
-
-export function sourceCls(s: string): string {
-  return s === "REAL" ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-       : "bg-amber-50 text-amber-700 border-amber-200";
-}
 
 export default function CompaniesPage() {
   const ready = useRequireAuth();

@@ -95,7 +95,7 @@ class CompanyForm(BaseModel):
     debt_ratio: float
     gross_margin: float
     ocf_to_revenue: float
-    as_of: str
+    as_of: str = "2025"  # 资料基准日默认最近完整年度（行情基准同口径）；UI 留空即用
     commodity: str = "碳酸锂"  # 2026-12-03 起表单可选品种（此前固定碳酸锂，裁定 6 口径仍适用）
 
 

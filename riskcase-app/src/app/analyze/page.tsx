@@ -14,14 +14,15 @@ type FieldDef = {
   options?: string[];
   group: string;
   demo?: boolean;
+  placeholder?: string;
 };
 
 const FIELDS: FieldDef[] = [
   { name: "company_id", label: "证券代码", type: "text", group: "基本信息" },
   { name: "company_name", label: "企业全称", type: "text", group: "基本信息" },
-  { name: "commodity", label: "商品品种", type: "text", group: "基本信息" },
+  { name: "commodity", label: "商品品种", type: "text", group: "基本信息", placeholder: "留空默认碳酸锂" },
   { name: "main_business", label: "主营业务", type: "text", group: "基本信息" },
-  { name: "as_of", label: "基准日（如 2025）", type: "text", group: "基本信息" },
+  { name: "as_of", label: "基准日", type: "text", group: "基本信息", placeholder: "留空默认 2025（最近完整年度）" },
   { name: "direction", label: "敞口方向", type: "select", options: ["买入", "卖出"], group: "经营与敞口" },
   { name: "lithium_dependence", label: "商品依赖程度", type: "select", options: ["主原料", "辅料之一", "边缘"], group: "经营与敞口" },
   { name: "lithium_cost_ratio", label: "商品成本占比（0-1）", type: "number", group: "经营与敞口" },
@@ -110,11 +111,9 @@ export default function AnalyzePage() {
   // 认证守卫：/api/me 服务器侧验证会话（token 存在不等于有效），未登录/失效回登录页
   const ready = useRequireAuth();
   const [values, setValues] = useState<Record<string, string>>({
-    commodity: "碳酸锂",
     direction: "买入",
     lithium_dependence: "主原料",
     procurement_mode: "混合",
-    as_of: "2025",
     hedge_years_required: "3",
   });
   const [audience, setAudience] = useState<"analyst" | "boss">("analyst");
@@ -275,6 +274,7 @@ export default function AnalyzePage() {
                       step="any"
                       value={values[f.name] ?? ""}
                       onChange={(e) => setField(f.name, e.target.value)}
+                      placeholder={f.placeholder}
                       className={inputCls}
                     />
                   )}
@@ -313,7 +313,7 @@ export default function AnalyzePage() {
         <div className="mt-8 rounded-lg border border-slate-200 bg-white p-6">
           <h2 className="text-lg font-semibold">相似企业点阵图</h2>
           <p className="mt-1 text-sm text-slate-600">
-            横轴 = 与本企业的风险相似度，纵轴 = 案例企业年末套保覆盖率 C1；悬停查看明细，点击圆点进入企业档案页（Wiki）。
+            相似度带上每个圆点 = 一家案例企业（按相似度定位、错行避让重叠），下方按得分排序成卡；悬停看明细，点击进企业档案页（Wiki）。红色小点 = 已触红线，橙星 = 本企业基准。
           </p>
           <div className="mt-3">
             <SimilarityScatter dots={result.scatter ?? []} />
