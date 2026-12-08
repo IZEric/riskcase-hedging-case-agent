@@ -212,7 +212,9 @@ def scatter_from_result(result: dict, store: dict | None = None) -> list[dict]:
                      "d3": (iv.get("D3") or {}).get("case"),
                      "e1": (iv.get("E1") or {}).get("case"),
                      "e2": (iv.get("E2") or {}).get("case"),
-                     "e3": (iv.get("E3") or {}).get("case")})
+                     "e3": (iv.get("E3") or {}).get("case"),
+                     "a3": (iv.get("A3") or {}).get("case"),
+                     "a4": (iv.get("A4") or {}).get("case")})
     exp = result.get("exposure") or {}
     if exp:
         dots.append({"company_id": exp.get("company_id"),

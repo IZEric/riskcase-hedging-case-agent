@@ -20,6 +20,8 @@ export type ScatterDot = {
   e1: number | null;
   e2: number | null;
   e3: number | null;
+  a3: number | null;
+  a4: string | null;
 };
 
 const COLORS: Record<string, string> = {
@@ -128,10 +130,12 @@ function BandAll({ cases, onHover, hover }: {
 export function SimilarityHeatmap({ rows }: { rows: ScatterDot[] }) {
   const router = useRouter();
   const [hover, setHover] = useState<string | null>(null);
-  const COLS: { key: keyof ScatterDot; label: string }[] = [
+  const COLS: { key: keyof ScatterDot; label: string; text?: boolean }[] = [
     { key: "score", label: "相似度" },
     { key: "c1", label: "C1 覆盖" },
     { key: "c2", label: "C2 换手" },
+    { key: "a3", label: "A3 价格传导" },
+    { key: "a4", label: "A4 商品依赖", text: true },
     { key: "d1", label: "D1 负债率" },
     { key: "d2", label: "D2 毛利率" },
     { key: "d3", label: "D3 现金流比" },
@@ -146,10 +150,21 @@ export function SimilarityHeatmap({ rows }: { rows: ScatterDot[] }) {
     const t = max > min ? (v - min) / (max - min) : 0.5;
     return `rgba(14,116,144,${0.08 + 0.55 * t})`;
   };
+  const cellDeep = (key: keyof ScatterDot, v: number | null) => {
+    if (v == null) return false;
+    const vs = rows.map((r) => r[key] as number | null).filter((x): x is number => x != null);
+    const min = Math.min(...vs), max = Math.max(...vs);
+    const t = max > min ? (v - min) / (max - min) : 0.5;
+    return t > 0.55;
+  };
   const sorted = [...rows].sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+    <div>
+      <p className="mb-1.5 text-[10px] text-slate-400">
+        颜色越深 = 该列数值越大（列内比较）；"—" = 该指标数据缺口（如实呈现，不插补）。
+      </p>
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
       <table className="w-full border-collapse text-xs">
         <thead>
           <tr className="bg-slate-50">
@@ -173,20 +188,24 @@ export function SimilarityHeatmap({ rows }: { rows: ScatterDot[] }) {
                 <span className="mr-1.5 inline-block h-2 w-2 rounded-full"
                       style={{ background: COLORS[r.adoption] ?? "#94a3b8" }} />
                 <span className="font-medium text-slate-800">{r.company_name}</span>
-                {r.red_line_status?.startsWith("hit") && (
-                  <span className="ml-1.5 text-[10px] font-medium text-red-600">触红线</span>
-                )}
-                {r.c1_simulated && (
-                  <span className="ml-1.5 text-[10px] text-slate-400">C1/C2 仿真</span>
-                )}
               </td>
               {COLS.map((c) => {
-                const v = r[c.key] as number | null;
+                const v = r[c.key] as number | string | null;
+                if (c.text) {
+                  return (
+                    <td key={c.key} className="px-2.5 py-2 text-center text-slate-700">
+                      {v == null ? "—" : String(v)}
+                    </td>
+                  );
+                }
+                const vn = v as number | null;
+                const deep = cellDeep(c.key, vn);
                 return (
                   <td key={c.key}
-                      className="px-2.5 py-2 text-center tabular-nums text-slate-700"
-                      style={{ background: cellColor(c.key, v) }}>
-                    {v == null ? "—" : `${Math.round(v * 100 * 100) / 100}%`}
+                      className="px-2.5 py-2 text-center font-medium tabular-nums"
+                      style={{ background: cellColor(c.key, vn),
+                               color: deep ? "#f0fdfa" : "#0f172a" }}>
+                    {vn == null ? "—" : `${Math.round(vn * 100 * 100) / 100}%`}
                   </td>
                 );
               })}
@@ -194,6 +213,7 @@ export function SimilarityHeatmap({ rows }: { rows: ScatterDot[] }) {
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }
