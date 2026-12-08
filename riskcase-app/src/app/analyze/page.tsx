@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Markdown from "@/components/markdown";
-import SimilarityScatter, { type ScatterDot } from "@/components/similarity-scatter";
+import SimilarityScatter, { SimilarityHeatmap, type ScatterDot } from "@/components/similarity-scatter";
 import { API_BASE, apiFetch, useRequireAuth } from "@/lib/auth-client";
 
 // 表单字段定义（与引擎 CompanyForm 一致；demo: true 的字段常用仿真值占位）
@@ -317,6 +317,18 @@ export default function AnalyzePage() {
           </p>
           <div className="mt-3">
             <SimilarityScatter dots={result.scatter ?? []} />
+          </div>
+        </div>
+      )}
+
+      {result && (result.scatter?.length ?? 0) > 0 && (
+        <div className="mt-6 rounded-lg border border-slate-200 bg-white p-6">
+          <h2 className="text-base font-semibold">十家企业指标热力图（相似度最高 / 最低各 5 家）</h2>
+          <p className="mt-1 text-xs text-slate-500">
+            颜色深浅 = 该列内的相对大小（按列归一）；点击任意行进入企业档案页；覆盖率带（仿真）标注的为演示替代值。
+          </p>
+          <div className="mt-3">
+            <SimilarityHeatmap rows={(result.scatter ?? []).filter((d) => d.adoption !== "target")} />
           </div>
         </div>
       )}

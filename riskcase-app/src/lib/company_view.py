@@ -187,6 +187,7 @@ def scatter_from_result(result: dict, store: dict | None = None) -> list[dict]:
             if e.get("company_id"):
                 adoption_map[e["company_id"]] = adoption
     comp_by_id = {c.get("company_id"): c for c in ((store or {}).get("companies") or [])}
+    by_mid = {m.get("match_id"): m for m in (result.get("matches") or [])}
     dots: list[dict] = []
     for cid, adoption in adoption_map.items():
         entry = next((e for e in (result.get("referenceable") or [])
@@ -196,6 +197,8 @@ def scatter_from_result(result: dict, store: dict | None = None) -> list[dict]:
         comp = comp_by_id.get(cid)
         cov = coverage_of(comp, store or {}) if comp else {
             "c1": None, "c2": None, "red_line_status": None, "coverage_simulated": False}
+        m = by_mid.get(entry.get("match_id"), {}) if entry else {}
+        iv = m.get("indicator_values") or {}
         dots.append({"company_id": cid,
                      "company_name": (entry.get("company_name") or cid),
                      "score": entry.get("total_score"), "band": entry.get("band"),
@@ -203,7 +206,13 @@ def scatter_from_result(result: dict, store: dict | None = None) -> list[dict]:
                      "adoption": adoption,
                      "insufficient": entry.get("insufficient") is True,
                      "c1": cov["c1"], "c2": cov["c2"],
-                     "c1_simulated": cov["coverage_simulated"]})
+                     "c1_simulated": cov["coverage_simulated"],
+                     "d1": (iv.get("D1") or {}).get("case"),
+                     "d2": (iv.get("D2") or {}).get("case"),
+                     "d3": (iv.get("D3") or {}).get("case"),
+                     "e1": (iv.get("E1") or {}).get("case"),
+                     "e2": (iv.get("E2") or {}).get("case"),
+                     "e3": (iv.get("E3") or {}).get("case")})
     exp = result.get("exposure") or {}
     if exp:
         dots.append({"company_id": exp.get("company_id"),
