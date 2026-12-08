@@ -49,18 +49,30 @@ def _fin_by_year(company_id: str, year, store: dict) -> dict | None:
 
 
 def coverage_of(company: dict, store: dict) -> dict:
-    """企业覆盖率（C1/C2）与红线状态；缺数据如实返回 None。"""
-    if company.get("source_type") == "DEMO_ASSUMPTION":
-        dc = company.get("derived_check") or {}
+    """企业覆盖率（C1/C2）与红线状态；缺数据如实返回 None。
+
+    口径优先级：真实企业先按 deriv/financials 复算；不可算而库内有
+    derived_check 时用仿真替代值（coverage_simulated=True，UI 标注
+    "仿真"）；仿真企业 derived_check 天然为仿真。
+    """
+    dc = company.get("derived_check") or {}
+    simulated = False
+    if company.get("source_type") == "DEMO_ASSUMPTION" and dc:
         c1, c2 = dc.get("C1_end_coverage"), dc.get("C2_turnover_coverage")
+        simulated = True
     else:
         deriv = _deriv_latest(company["company_id"], store) or {}
         year = deriv.get("year")
         fin = _fin_by_year(company["company_id"], year, store) or {}
         c1 = _ratio(deriv.get("notional_end_100m"), fin.get("cost_total_100m"))
         c2 = _ratio(deriv.get("notional_purchased_100m"), fin.get("cost_total_100m"))
+        if (c1 is None or c2 is None) and dc:
+            # 真实企业缺失覆盖率 → 仿真替代（显式标注，负责人 2026-12-08 口径）
+            c1 = dc.get("C1_end_coverage") if c1 is None else c1
+            c2 = dc.get("C2_turnover_coverage") if c2 is None else c2
+            simulated = dc.get("derived_check_source", "DEMO_ASSUMPTION") == "DEMO_ASSUMPTION"
     return {"c1": c1, "c2": c2, "year": (company.get("period") or None),
-            "red_line_status": _red_line(c1, c2)}
+            "red_line_status": _red_line(c1, c2), "coverage_simulated": simulated}
 
 
 def company_card(company: dict, store: dict) -> dict:
@@ -73,6 +85,7 @@ def company_card(company: dict, store: dict) -> dict:
             "period": company.get("period"),
             "source_type": company.get("source_type"),
             "c1": cov["c1"], "c2": cov["c2"],
+            "coverage_simulated": cov["coverage_simulated"],
             "red_line_status": cov["red_line_status"]}
 
 
@@ -138,6 +151,7 @@ def company_detail(company_id: str, store: dict, top_n: int = 4) -> dict | None:
                     int(str(company.get("period"))[:4])) or None, store) or {}
     metrics = {"c1": cov["c1"], "c2": cov["c2"],
                "red_line_status": cov["red_line_status"],
+               "coverage_simulated": cov["coverage_simulated"],
                "revenue_100m": ind.get("B2_revenue_100m"),
                "commodity_cost_ratio": ind.get("B1_lithium_cost_ratio"),
                "procurement_mode": ind.get("B3_procurement_mode"),
@@ -163,8 +177,8 @@ def company_detail(company_id: str, store: dict, top_n: int = 4) -> dict | None:
             "similar": similar}
 
 
-def scatter_from_result(result: dict) -> list[dict]:
-    """分析结果 → 点阵图数据点（采纳分级着色 + 目标企业锚点）。"""
+def scatter_from_result(result: dict, store: dict | None = None) -> list[dict]:
+    """分析结果 → 点阵图数据点（采纳分级着色 + 覆盖率仿真标记）。"""
     adoption_map: dict[str, str] = {}
     for key, adoption in (("referenceable", "referenceable"),
                           ("not_referenceable", "not_referenceable"),
@@ -172,28 +186,29 @@ def scatter_from_result(result: dict) -> list[dict]:
         for e in (result.get(key) or []):
             if e.get("company_id"):
                 adoption_map[e["company_id"]] = adoption
-    by_mid = {m.get("match_id"): m for m in (result.get("matches") or [])}
+    comp_by_id = {c.get("company_id"): c for c in ((store or {}).get("companies") or [])}
     dots: list[dict] = []
     for cid, adoption in adoption_map.items():
         entry = next((e for e in (result.get("referenceable") or [])
                       + (result.get("not_referenceable") or [])
                       + (result.get("background") or [])
                       if e.get("company_id") == cid), {})
-        m = by_mid.get(entry.get("match_id"), {}) if entry else {}
-        iv = m.get("indicator_values") or {}
+        comp = comp_by_id.get(cid)
+        cov = coverage_of(comp, store or {}) if comp else {
+            "c1": None, "c2": None, "red_line_status": None, "coverage_simulated": False}
         dots.append({"company_id": cid,
-                     "company_name": entry.get("company_name") or cid,
+                     "company_name": (entry.get("company_name") or cid),
                      "score": entry.get("total_score"), "band": entry.get("band"),
                      "red_line_status": entry.get("red_line_status"),
                      "adoption": adoption,
                      "insufficient": entry.get("insufficient") is True,
-                     "c1": (iv.get("C1") or {}).get("case"),
-                     "c2": (iv.get("C2") or {}).get("case")})
+                     "c1": cov["c1"], "c2": cov["c2"],
+                     "c1_simulated": cov["coverage_simulated"]})
     exp = result.get("exposure") or {}
     if exp:
         dots.append({"company_id": exp.get("company_id"),
-                     "company_name": (exp.get("company_name") or "本企业") + "（本企业）",
+                     "company_name": (exp.get("company_name") or "本企业"),
                      "score": 1.0, "band": "TARGET", "red_line_status": exp.get("red_line_status"),
                      "adoption": "target", "insufficient": False,
-                     "c1": exp.get("c1"), "c2": exp.get("c2")})
+                     "c1": exp.get("c1"), "c2": exp.get("c2"), "c1_simulated": False})
     return dots

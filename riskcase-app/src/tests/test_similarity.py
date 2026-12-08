@@ -160,7 +160,12 @@ def test_score_match_demo_path(store):
     # 扩库后极差（B1 0.36、B2 324.2477、C3 0.78、D1 0.3356、D2 0.1518、
     # D3 0.1447、E3 0.03；C4 恒用回退 0.10——C4 是现算比值，不在 _d_for
     # 取值口径内），C 维 s 与总分相应重算 → 0.8117
-    assert m["total_score"] == pytest.approx(0.8117, abs=1e-4)
+    # v7 扩库（2026-12-08 负责人指令：+5 家真实套保核验企业
+    # 300207/300014/300750/300919/002074，财务指标仿真并标注）→
+    # _d_for 极差再更新：B1 0.36→0.45、B2 324.247683→3978.0、
+    # D2 0.1518→0.1718（D1/D3/E3 不变）；coverage 0.69 不变，
+    # 总分按新极差实算 0.8117→0.8986（同 Task 3/6 注释留痕先例）
+    assert m["total_score"] == pytest.approx(0.8986422, abs=1e-4)
     assert m["red_line_status"] == "hit"                    # 裕能 C1 0.4%
     assert m["action"] == "反面教材，进 case_records 首位"
     assert m["indicator_values"]["C1"]["source_ids"]        # 每指标带出处

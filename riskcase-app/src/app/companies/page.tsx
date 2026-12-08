@@ -15,6 +15,7 @@ type Card = {
   source_type: string;
   c1: number | null;
   c2: number | null;
+  coverage_simulated: boolean;
   red_line_status: string;
 };
 
@@ -63,7 +64,7 @@ export default function CompaniesPage() {
               <p className="mt-2 line-clamp-2 text-sm text-slate-600">{c.main_business}</p>
               <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
                 <span className="rounded bg-slate-100 px-2 py-0.5 text-slate-600">
-                  C1 {pct(c.c1)}
+                  C1 {pct(c.c1)}{c.coverage_simulated && "（仿真）"}
                 </span>
                 <span className="rounded bg-slate-100 px-2 py-0.5 text-slate-600">
                   C2 {pct(c.c2)}

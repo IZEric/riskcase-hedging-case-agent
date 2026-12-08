@@ -13,6 +13,7 @@ type Detail = {
   main_business: string;
   period: string;
   source_type: string;
+  coverage_simulated?: boolean;
   metrics: Record<string, number | string | null>;
   data_gaps: string[];
   similar: {
@@ -114,9 +115,10 @@ export default function CompanyDetailPage() {
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         {METRIC_LABELS.map(([key, label]) => {
           const v = detail.metrics[key];
+          const sim = detail.coverage_simulated && (key === "c1" || key === "c2") && v != null;
           return (
             <div key={key} className="rounded-lg border border-slate-200 bg-white p-4">
-              <div className="text-xs text-slate-500">{label}</div>
+              <div className="text-xs text-slate-500">{label}{sim ? "（仿真替代值）" : ""}</div>
               <div className={`mt-1 text-lg font-medium ${v == null ? "text-slate-400" : "text-slate-900"}`}>
                 {typeof v === "string" ? v : pct(v)}
               </div>

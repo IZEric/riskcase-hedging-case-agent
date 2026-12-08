@@ -174,6 +174,8 @@ def test_split_matches_follows_task5_trio(store):
     background_ids = [e["company_id"] for e in split["background"]]
     assert "688275.SH" in background_ids
     assert "002407.SZ" in background_ids                   # 低相似 → 行业背景
+    for new_id in ("300207.SZ", "300014.SZ", "300750.SZ", "300919.SZ", "002074.SZ"):
+        assert new_id in background_ids                    # v7 新增 5 家 → 行业背景
     for col in ("referenceable", "not_referenceable", "background"):
         for e in split[col]:
             assert _required_entry_keys() <= set(e)
@@ -217,14 +219,19 @@ def test_run_analysis_form_run_restores_task5_trio(store):
                      llm=lambda m, **kw: "若参照裕能，则关注低配红线。")
     assert [e["company_id"] for e in r["not_referenceable"]] == \
         ["301358.SZ", "300432.SZ"]
+    # v7 扩库（13 家，2026-12-08）d 极差再更新 → 可参照列内排序微调：
+    # 龙蟠 603906 升至首位；新增 5 家真实套保核验企业（300207/300014/
+    # 300750/300919/002074，财务仿真并标注）因相似度不足进入 background
     assert [e["company_id"] for e in r["referenceable"]] == \
-        ["300769.SZ", "603906.SH", "002805.SZ", "300037.SZ"]
+        ["603906.SH", "300769.SZ", "002805.SZ", "300037.SZ"]
     two_cols = [e["company_id"] for e in r["referenceable"]
                 + r["not_referenceable"]]
     assert "688275.SH" not in two_cols
     background_ids = [e["company_id"] for e in r["background"]]
     assert "688275.SH" in background_ids
     assert "002407.SZ" in background_ids                   # 低相似 → 行业背景
+    for new_id in ("300207.SZ", "300014.SZ", "300750.SZ", "300919.SZ", "002074.SZ"):
+        assert new_id in background_ids                    # v7 新增 5 家 → 行业背景
 
 
 # ---------------------------------------------------------------------------
