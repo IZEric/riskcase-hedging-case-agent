@@ -137,12 +137,14 @@ def company_detail(company_id: str, store: dict, top_n: int = 4) -> dict | None:
         other = next((comp_by_code[c] for c in comp_by_code if f"-REF-{c}-" in mid), None)
         if other is None:
             continue
+        # 动作文案净化：内部术语"进 case_records"不面向用户
+        action = (m.get("action") or "").replace("，进 case_records 首位", "")                                                  .replace("，进 case_records", "")
         similar.append({"company_id": other.get("company_id"),
                         "company_name": other.get("company_name"),
                         "source_type": other.get("source_type"),
                         "score": m.get("total_score"), "band": m.get("band"),
                         "red_line_status": m.get("red_line_status"),
-                        "action": m.get("action")})
+                        "action": action})
 
     gaps = [g for g in (company.get("data_gaps") or []) if isinstance(g, str)]
     if company.get("source_type") == "DEMO_ASSUMPTION":

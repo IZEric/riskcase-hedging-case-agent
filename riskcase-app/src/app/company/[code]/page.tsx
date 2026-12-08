@@ -26,23 +26,31 @@ type Detail = {
 const pct = (v: number | string | null) =>
   v == null ? "未披露" : `${Math.round(Number(v) * 10000) / 100}%`;
 
-const METRIC_LABELS: [string, string][] = [
-  ["c1", "年末套保覆盖率 C1"],
-  ["c2", "换手覆盖率 C2"],
-  ["gross_margin", "毛利率"],
-  ["debt_ratio", "资产负债率"],
-  ["ocf_to_revenue", "经营现金流/营收"],
-  ["revenue_100m", "年营收（亿元）"],
-  ["cost_total_100m", "营业成本（亿元）"],
-  ["commodity_cost_ratio", "商品成本占比"],
-  ["procurement_mode", "采购模式"],
-  ["futures_ratio", "期货占衍生品比例"],
-  ["hedge_years_disclosed", "已披露套保年数"],
-  ["hedge_years_required", "应披露套保年数"],
-  ["e1_price_percentile", "E1 价格历史分位"],
-  ["e2_vol_percentile", "E2 波动历史分位"],
-  ["e3_basis_rate", "E3 基差率"],
+const METRIC_LABELS: [string, string, "pct" | "yi" | "year" | "raw"][] = [
+  ["c1", "年末套保覆盖率 C1", "pct"],
+  ["c2", "换手覆盖率 C2", "pct"],
+  ["gross_margin", "毛利率", "pct"],
+  ["debt_ratio", "资产负债率", "pct"],
+  ["ocf_to_revenue", "经营现金流/营收", "pct"],
+  ["revenue_100m", "年营收", "yi"],
+  ["cost_total_100m", "营业成本", "yi"],
+  ["commodity_cost_ratio", "商品成本占比", "pct"],
+  ["procurement_mode", "采购模式", "raw"],
+  ["futures_ratio", "期货占衍生品比例", "pct"],
+  ["hedge_years_disclosed", "已披露套保年数", "year"],
+  ["hedge_years_required", "应披露套保年数", "year"],
+  ["e1_price_percentile", "E1 价格历史分位", "pct"],
+  ["e2_vol_percentile", "E2 波动历史分位", "pct"],
+  ["e3_basis_rate", "E3 基差率", "pct"],
 ];
+
+const fmtMetric = (v: number | string | null, kind: string) => {
+  if (v == null) return null;
+  if (typeof v === "string") return v;
+  if (kind === "yi") return `${Math.round(v * 10) / 10} 亿元`;
+  if (kind === "year") return `${v} 年`;
+  return `${Math.round(v * 10000) / 100}%`;
+};
 
 export default function CompanyDetailPage() {
   const ready = useRequireAuth();
@@ -96,7 +104,7 @@ export default function CompanyDetailPage() {
           <h1 className="text-2xl font-semibold">{detail.company_name}</h1>
           <p className="mt-1 text-sm text-slate-500">
             {detail.company_id} · {detail.commodity} ·
-            {detail.direction_code === "INPUT_COST" ? " 成本端（买入套保）" : " 收入端（卖出套保）"} ·
+            {detail.direction_code === "INPUT_COST" ? "成本端" : "产品端"} ·
             基准期 {detail.period}
           </p>
         </div>
@@ -113,25 +121,22 @@ export default function CompanyDetailPage() {
 
       <h2 className="mt-8 text-base font-semibold">关键指标</h2>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
-        {METRIC_LABELS.map(([key, label]) => {
-          const v = detail.metrics[key];
-          const sim = detail.coverage_simulated && (key === "c1" || key === "c2") && v != null;
+        {METRIC_LABELS.map(([key, label, kind]) => {
+          const v = fmtMetric(detail.metrics[key], kind);
+          const sim = detail.coverage_simulated && (key === "c1" || key === "c2") && v !== null;
           return (
             <div key={key} className="rounded-lg border border-slate-200 bg-white p-4">
               <div className="text-xs text-slate-500">{label}{sim ? "（仿真替代值）" : ""}</div>
-              <div className={`mt-1 text-lg font-medium ${v == null ? "text-slate-400" : "text-slate-900"}`}>
-                {typeof v === "string" ? v : pct(v)}
+              <div className={`mt-1 text-lg font-medium ${v === null ? "text-slate-400" : "text-slate-900"}`}>
+                {v ?? "未披露"}
               </div>
-              {v == null && <div className="mt-0.5 text-xs text-slate-400">资料未披露，未插补</div>}
+              {v === null && <div className="mt-0.5 text-xs text-slate-400">资料未披露，未插补</div>}
             </div>
           );
         })}
       </div>
 
-      <h2 className="mt-8 text-base font-semibold">相似企业（Wiki 链接）</h2>
-      <p className="mt-1 text-sm text-slate-600">
-        以本企业为目标的确定性相似度评分（五维十五指标）——点击进入对方档案页。
-      </p>
+      <h2 className="mt-8 text-base font-semibold">相似企业</h2>
       <div className="mt-3 space-y-2">
         {detail.similar.map((s) => (
           <Link
