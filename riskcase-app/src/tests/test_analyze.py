@@ -174,8 +174,9 @@ def test_split_matches_follows_task5_trio(store):
     background_ids = [e["company_id"] for e in split["background"]]
     assert "688275.SH" in background_ids
     assert "002407.SZ" in background_ids                   # 低相似 → 行业背景
-    for new_id in ("300207.SZ", "300014.SZ", "300750.SZ", "300919.SZ", "002074.SZ"):
+    for new_id in ("300014.SZ", "300750.SZ", "300919.SZ", "002074.SZ"):
         assert new_id in background_ids                    # v7 新增 5 家 → 行业背景
+        # （300207.SZ 欣旺达演示期临时出库；expand 脚本回库后恢复 5 家断言）
     for col in ("referenceable", "not_referenceable", "background"):
         for e in split[col]:
             assert _required_entry_keys() <= set(e)
@@ -230,8 +231,9 @@ def test_run_analysis_form_run_restores_task5_trio(store):
     background_ids = [e["company_id"] for e in r["background"]]
     assert "688275.SH" in background_ids
     assert "002407.SZ" in background_ids                   # 低相似 → 行业背景
-    for new_id in ("300207.SZ", "300014.SZ", "300750.SZ", "300919.SZ", "002074.SZ"):
+    for new_id in ("300014.SZ", "300750.SZ", "300919.SZ", "002074.SZ"):
         assert new_id in background_ids                    # v7 新增 5 家 → 行业背景
+        # （300207.SZ 欣旺达演示期临时出库；expand 脚本回库后恢复 5 家断言）
 
 
 # ---------------------------------------------------------------------------
