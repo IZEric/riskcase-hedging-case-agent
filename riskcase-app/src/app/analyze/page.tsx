@@ -255,7 +255,6 @@ export default function AnalyzePage() {
                 <label key={f.name} className="block text-sm">
                   <span className="text-slate-700">
                     {f.label}
-                    {f.demo && <span className="ml-1 text-xs text-amber-600">（常以仿真值占位）</span>}
                   </span>
                   {f.type === "select" ? (
                     <select
