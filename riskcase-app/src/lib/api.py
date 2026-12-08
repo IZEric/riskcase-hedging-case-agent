@@ -184,6 +184,22 @@ def companies_endpoint(user: dict = Depends(require_roles("admin", "user"))) -> 
                           for c in (_STATE["store"].get("companies") or [])]}
 
 
+@app.get("/api/products")
+def products_endpoint(user: dict = Depends(require_roles("admin", "user"))) -> dict:
+    """产品中心：期货品种列表（品种介绍/用途/交易所交易规则）。"""
+    return {"products": _STATE["store"].get("products") or []}
+
+
+@app.get("/api/products/{product_id}")
+def product_detail_endpoint(product_id: str,
+                            user: dict = Depends(require_roles("admin", "user"))) -> dict:
+    p = next((x for x in (_STATE["store"].get("products") or [])
+              if x.get("product_id") == product_id), None)
+    if p is None:
+        raise HTTPException(404, f"产品中心中不存在品种：{product_id}")
+    return p
+
+
 @app.get("/api/company/{company_id}")
 def company_detail_endpoint(company_id: str,
                             user: dict = Depends(require_roles("admin", "user"))) -> dict:
