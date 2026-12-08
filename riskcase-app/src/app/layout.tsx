@@ -45,9 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </div>
         </header>
         <main className="mx-auto w-full max-w-4xl px-6 py-8">{children}</main>
-        <footer className="mx-auto max-w-4xl px-6 py-6 text-xs text-slate-400">
-          结论由确定性规则计算生成；标注“仿真”的数据仅作演示用途。
-        </footer>
+
       </body>
     </html>
   );

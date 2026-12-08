@@ -14,6 +14,9 @@ type Detail = {
   period: string;
   source_type: string;
   coverage_simulated?: boolean;
+  a4_dependence?: string | null;
+  hedge_registration?: Record<string, unknown> | null;
+  hedging_verified?: Record<string, unknown> | null;
   metrics: Record<string, number | string | null>;
   data_gaps: string[];
   similar: {
@@ -90,6 +93,13 @@ export default function CompanyDetailPage() {
   }
 
   const demo = detail.source_type !== "REAL";
+  const dirWord = detail.direction_code === "INPUT_COST" ? "成本端" : "产品端";
+  const hv = (detail.hedging_verified ?? null) as {
+    gates: string; announcements: string[]; venue_gfex: boolean; note?: string;
+  } | null;
+  const reg = (detail.hedge_registration ?? null) as {
+    announcements_2023_2025?: number; venue?: string; note?: string;
+  } | null;
   return (
     <div>
       {/* Wiki 面包屑 */}
@@ -104,7 +114,7 @@ export default function CompanyDetailPage() {
           <h1 className="text-2xl font-semibold">{detail.company_name}</h1>
           <p className="mt-1 text-sm text-slate-500">
             {detail.company_id} · {detail.commodity} ·
-            {detail.direction_code === "INPUT_COST" ? "成本端" : "产品端"} ·
+            {dirWord} ·
             基准期 {detail.period}
           </p>
         </div>
@@ -118,6 +128,45 @@ export default function CompanyDetailPage() {
           本企业档案为仿真数据（DEMO_ASSUMPTION），数值仅作演示对照，不得作为真实结论引用。
         </p>
       )}
+
+      {/* ── 企业概况：介绍 + 覆盖率图 ─────────────────────────── */}
+      <h2 className="mt-8 text-base font-semibold">企业概况</h2>
+      <div className="mt-3 grid gap-4 lg:grid-cols-3">
+        <div className="rounded-lg border border-slate-200 bg-white p-5 text-sm leading-relaxed text-slate-700 lg:col-span-2">
+          <p>
+            {detail.company_name}（{detail.company_id}）的{detail.main_business}
+            为其主营业务；基准期 {detail.period}，碳酸锂为其
+            {detail.a4_dependence ?? "原材料"}，敞口位于{dirWord}。
+          </p>
+          {hv && (
+            <p className="mt-3">
+              <span className="font-medium text-slate-900">套保概况（真实核验）：</span>
+              公告 {hv.announcements.length} 份（{(hv.announcements as string[]).join("、")}）；
+              交易场所{hv.venue_gfex ? "含广州期货交易所" : "未点名广期所"}；{hv.gates}。
+            </p>
+          )}
+          {hv && (hv.note as string) && (
+            <p className="mt-2 rounded-md bg-slate-50 p-2.5 text-xs text-slate-500">{hv.note}</p>
+          )}
+          {!hv && reg && (
+            <p className="mt-3">
+              <span className="font-medium text-slate-900">套保登记（演示口径）：</span>
+              年度公告 {(reg.announcements_2023_2025 as number) ?? "—"} 份；
+              场所：{(reg.venue as string) ?? "未披露"}
+              {reg.note ? `；${reg.note}` : ""}。
+            </p>
+          )}
+          <p className="mt-3 text-xs text-slate-500">
+            {demo
+              ? "本档案为仿真演示口径：除主营业务与真实核验块外，财务与覆盖率为演示值。"
+              : "本档案数值为真实年报/公告转录，每条数值附引文与页码、可回溯核对。"}
+          </p>
+        </div>
+        <div className="rounded-lg border border-slate-200 bg-white p-4">
+          <div className="text-xs font-medium text-slate-500">套保覆盖率（真实/仿真口径）</div>
+          <CoverageChart c1={Number(detail.metrics.c1)} c2={Number(detail.metrics.c2)} />
+        </div>
+      </div>
 
       <h2 className="mt-8 text-base font-semibold">关键指标</h2>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
@@ -170,5 +219,35 @@ export default function CompanyDetailPage() {
         </>
       )}
     </div>
+  );
+}
+
+
+function CoverageChart({ c1, c2 }: { c1: number; c2: number }) {
+  const W = 230, H = 150, base = H - 34, full = 92; // 满刻度 160%
+  const hOf = (v: number) => Math.min(Math.max(v * 100, 0), 160) / 160 * full;
+  const yOf = (v: number) => base - hOf(v);
+  const bar = (x: number, v: number, label: string, fill: string) => (
+    <g>
+      <rect x={x} y={yOf(v)} width={46} height={Math.max(hOf(v), 2)} rx={3} fill={fill} />
+      <text x={x + 23} y={yOf(v) - 5} fontSize={11} textAnchor="middle"
+            fill="#0f172a" fontWeight={600}>
+        {Math.round(v * 10000) / 100}%
+      </text>
+      <text x={x + 23} y={base + 14} fontSize={10} textAnchor="middle" fill="#64748b">{label}</text>
+    </g>
+  );
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="mt-2">
+      <line x1={16} x2={W - 12} y1={base} y2={base} stroke="#cbd5e1" />
+      <line x1={16} x2={W - 12} y1={yOf(0.01)} y2={yOf(0.01)} stroke="#d97706"
+            strokeDasharray="4 3" strokeWidth={1} />
+      <text x={W - 14} y={yOf(0.01) - 3} fontSize={9} fill="#b45309" textAnchor="end">低配线 1%</text>
+      <line x1={16} x2={W - 12} y1={yOf(1.5)} y2={yOf(1.5)} stroke="#dc2626"
+            strokeDasharray="4 3" strokeWidth={1} />
+      <text x={W - 14} y={yOf(1.5) - 3} fontSize={9} fill="#dc2626" textAnchor="end">超配线 150%</text>
+      {bar(46, c1, "C1 年末", "#0891b2")}
+      {bar(136, c2, "C2 换手", "#22d3ee")}
+    </svg>
   );
 }

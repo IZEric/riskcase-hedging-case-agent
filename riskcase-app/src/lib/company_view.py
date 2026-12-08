@@ -174,6 +174,9 @@ def company_detail(company_id: str, store: dict, top_n: int = 4) -> dict | None:
             "main_business": company.get("main_business"),
             "period": company.get("period"),
             "source_type": company.get("source_type"),
+            "a4_dependence": ind.get("A4_lithium_dependence"),
+            "hedge_registration": company.get("hedge_registration"),
+            "hedging_verified": company.get("hedging_verified"),
             "metrics": metrics,
             "data_gaps": gaps,
             "similar": similar}
