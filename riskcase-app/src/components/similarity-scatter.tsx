@@ -32,7 +32,7 @@ const LANE_TOPS = ["16%", "50%", "84%"];
 const GAP = 2.6; // 相邻点最小横向间距（%），保证每点坐标唯一
 
 const fmt = (v: number | null, digits = 0) =>
-  v == null ? "未披露" : `${Math.round(v * 10 ** digits) / 10 ** digits}%`;
+  v == null ? "未披露" : `${Math.round(v * 100 * 10 ** digits) / 10 ** digits}%`;
 
 export default function SimilarityScatter({ dots }: { dots: ScatterDot[] }) {
   const router = useRouter();
@@ -141,8 +141,8 @@ export default function SimilarityScatter({ dots }: { dots: ScatterDot[] }) {
             </div>
             <div className="mt-2 grid grid-cols-3 gap-1 text-slate-600">
               <div>相似度 <span className="font-semibold text-slate-900">{fmt(sel.score)}</span></div>
-              <div>C1 <span className="font-semibold text-slate-900">{fmt(sel.c1)}</span></div>
-              <div>C2 <span className="font-semibold text-slate-900">{fmt(sel.c2)}</span></div>
+              <div>C1 <span className="font-semibold text-slate-900">{fmt(sel.c1, 2)}</span></div>
+              <div>C2 <span className="font-semibold text-slate-900">{fmt(sel.c2, 2)}</span></div>
             </div>
             <div className="mt-1 text-slate-500">
               {sel.band ?? "—"}{sel.red_line_status?.startsWith("hit") ? " · 已触红线" : ""}
@@ -193,10 +193,10 @@ export default function SimilarityScatter({ dots }: { dots: ScatterDot[] }) {
               </div>
               <div className="mt-1 flex gap-2 text-[10px] text-slate-500">
                 <span>
-                  C1 {fmt(d.c1)}
+                  C1 {fmt(d.c1, 2)}
                   {d.c1_simulated && d.c1 != null && "（仿真）"}
                 </span>
-                <span>C2 {fmt(d.c2)}</span>
+                <span>C2 {fmt(d.c2, 2)}</span>
                 {d.red_line_status?.startsWith("hit") && (
                   <span className="font-medium text-red-600">已触红线</span>
                 )}
