@@ -27,6 +27,10 @@ README_NOTE = """# RiskCase套保风险案例智能问答引擎——提交包�
 用可复算的五维相似度从案例库中区分"可参照 / 不可参照（反面教材）/ 行业背景"，
 同时支持全库自然语言问答，每条结论带逐字核验的原文出处与数据缺口声明。
 
+功能：风险分析（点阵图/热力图/双读者报告）、案例问答、案例库企业 Wiki、
+产品中心（期货品种档案）、管理员入库与设置。前端对接（四 agent 前端组装）
+见包根 `RiskCase前端对接说明.md`。
+
 详细项目说明见包内 `README.md` 与 `riskcase-app/README.md`。
 
 ## 快速启动（Web）
@@ -58,12 +62,13 @@ npm run dev
 
 | 文件 | 内容 |
 | --- | --- |
-| `data/companies.json` | 企业档案 **8 家**：湖南裕能（301358.SZ）、万润新能（688275.SH）为**真实年报/公告转录**（每条数值附引文与页码），其余 6 家为仿真档案（整体 `DEMO_ASSUMPTION` 标注） |
+| `data/companies.json` | 企业档案 **12 家**：湖南裕能（301358.SZ）、万润新能（688275.SH）为**真实年报/公告转录**（每条数值附引文与页码）；亿纬锂能/宁德时代/中伟股份/国轩高科含**真实套保核验块**（财务指标仿真并标注）；其余为仿真档案（整体 `DEMO_ASSUMPTION` 标注） |
 | `data/financials.json` | 2021–2025 年度财务序列（营收/成本/毛利率/负债率/现金流，逐条带来源） |
 | `data/deriv_notes.json` | 衍生品附注（名义金额，覆盖率 C1/C2 可复算自洽） |
 | `data/announcements.json` | 套保公告摘要 |
 | `data/market_reference.json` | 行情基准（E1 价格分位 / E2 波动分位 / E3 基差率，2025 实算） |
 | `vector_store/vectors.npy + rows.json` | 公告语义检索向量库（约 2700 块 × 1024 维） |
+| `data/products.json` | 产品中心品种档案（碳酸锂 LC：介绍/用途/广期所交易规则 11 项） |
 
 基座组装直接读取 `riskcase-app/data/`；字段语义与数据规范见 `riskcase-app/CLAUDE.md`。
 > 注意：`data/users.json` 不在包内，后端首次启动自动种入上表两个内置账号。
@@ -80,7 +85,7 @@ cd riskcase-app
 python -m pytest src/tests -q
 ```
 
-本机基线：117 passed（数据齐备环境）。Ollama 未启动不影响测试。
+本机基线：123 passed（数据齐备环境）。Ollama 未启动不影响测试。
 
 ## 命令行入口（可选）
 
@@ -113,6 +118,9 @@ def main():
             name = m.name  # git archive 成员名即仓库相对路径，绝不能再剥前缀
             top = name.split("/", 1)[0]
             if top in SKIP_TOP:
+                # 特例：致基座的前端对接说明随包保留（提升至包根）
+                if (rel_name := name) == "03_外部报回/致基座_RiskCase前端对接说明_2026-12-15.md":
+                    entries["RiskCase前端对接说明.md"] = tf.extractfile(m).read()
                 continue
             if top == "00_项目文档" and "/" in name and Path(name).name not in KEEP_DOCS:
                 continue
@@ -121,7 +129,7 @@ def main():
     # 2) 叠加可运行资产
     overlay = []
     for f in ["companies.json", "financials.json", "deriv_notes.json",
-              "announcements.json", "market_reference.json"]:
+              "announcements.json", "market_reference.json", "products.json"]:
         overlay.append((APP / "data" / f, f"riskcase-app/data/{f}"))
     overlay.append((APP / "vector_store" / "vectors.npy", "riskcase-app/vector_store/vectors.npy"))
     overlay.append((APP / "vector_store" / "rows.json", "riskcase-app/vector_store/rows.json"))
