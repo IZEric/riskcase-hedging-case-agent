@@ -223,8 +223,9 @@ def test_run_analysis_form_run_restores_task5_trio(store):
     # v7 扩库（13 家，2026-12-08）d 极差再更新 → 可参照列内排序微调：
     # 龙蟠 603906 升至首位；新增 5 家真实套保核验企业（300207/300014/
     # 300750/300919/002074，财务仿真并标注）因相似度不足进入 background
+    # v8：德方纳米真实财务入库后回到首位（603906 次之，其余不变）
     assert [e["company_id"] for e in r["referenceable"]] == \
-        ["603906.SH", "300769.SZ", "002805.SZ", "300037.SZ"]
+        ["300769.SZ", "603906.SH", "002805.SZ", "300037.SZ"]
     two_cols = [e["company_id"] for e in r["referenceable"]
                 + r["not_referenceable"]]
     assert "688275.SH" not in two_cols
