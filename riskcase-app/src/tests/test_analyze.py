@@ -167,16 +167,17 @@ def test_split_matches_follows_task5_trio(store):
     assert [e["company_id"] for e in split["not_referenceable"]] == \
         ["301358.SZ", "300432.SZ"]
     assert [e["company_id"] for e in split["referenceable"]] == \
-        ["300769.SZ", "603906.SH", "002805.SZ", "300037.SZ"]
+        ["300769.SZ", "603906.SH", "002805.SZ", "300207.SZ", "300919.SZ",
+         "300014.SZ", "300037.SZ", "300750.SZ"]
     two_cols = [e["company_id"] for e in split["referenceable"]
                 + split["not_referenceable"]]
     assert "688275.SH" not in two_cols                     # INSUFFICIENT 不入两列
     background_ids = [e["company_id"] for e in split["background"]]
     assert "688275.SH" in background_ids
     assert "002407.SZ" in background_ids                   # 低相似 → 行业背景
-    for new_id in ("300014.SZ", "300750.SZ", "300919.SZ", "002074.SZ"):
-        assert new_id in background_ids                    # v7 新增 5 家 → 行业背景
-        # （300207.SZ 欣旺达演示期临时出库；expand 脚本回库后恢复 5 家断言）
+    for new_id in ("002074.SZ",):
+        assert new_id in background_ids                    # 国轩低相似 → 行业背景
+        # （300207/300014/300750/300919 已随 E 维市场共享值补齐升入可参照列）
     for col in ("referenceable", "not_referenceable", "background"):
         for e in split[col]:
             assert _required_entry_keys() <= set(e)
@@ -200,9 +201,11 @@ def test_run_analysis_injects_market_e(store):
     assert cov["M-300207-REF-301358-2025"] >= 0.6
     assert cov["M-300207-REF-300769-2025"] >= 0.6
     # 万润 notional 全 null 维持 INSUFFICIENT，缺口如实
-    assert cov["M-300207-REF-688275-2025"] == pytest.approx(0.35, abs=0.01)
+    # v9：E 维市场共享值补齐后 coverage 0.35→0.55（案例侧 E 不再为空）
+    assert cov["M-300207-REF-688275-2025"] == pytest.approx(0.55, abs=0.01)
     # 注入随 exposure 返回（含 provenance），target.indicators 已带 E 值
-    assert r["exposure"]["target"]["indicators"]["E1"] == 0.186
+    # v9：E1/E2 以 Wind Alice 结算价全序列重算（0.1729/0.2166），E3 保留原转录
+    assert r["exposure"]["target"]["indicators"]["E1"] == 0.1729
     assert r["exposure"]["target"]["indicators"]["E3"] == -0.04
     assert r["exposure"]["market_reference"]["source_type"] == "REAL"
     assert not any("E 维" in g and "未收集" in g for g in r["data_gaps"])
@@ -224,17 +227,20 @@ def test_run_analysis_form_run_restores_task5_trio(store):
     # 龙蟠 603906 升至首位；新增 5 家真实套保核验企业（300207/300014/
     # 300750/300919/002074，财务仿真并标注）因相似度不足进入 background
     # v8：德方纳米真实财务入库后回到首位（603906 次之，其余不变）
+    # v9（2026-12-16）：WIND 真实财务入库 + E 维市场共享值补齐 →
+    # 亿纬/宁德/中伟/欣旺达 4 家真实核验企业升入可参照列
     assert [e["company_id"] for e in r["referenceable"]] == \
-        ["300769.SZ", "603906.SH", "002805.SZ", "300037.SZ"]
+        ["300769.SZ", "603906.SH", "002805.SZ", "300207.SZ", "300919.SZ",
+         "300014.SZ", "300750.SZ", "300037.SZ"]
     two_cols = [e["company_id"] for e in r["referenceable"]
                 + r["not_referenceable"]]
     assert "688275.SH" not in two_cols
     background_ids = [e["company_id"] for e in r["background"]]
     assert "688275.SH" in background_ids
     assert "002407.SZ" in background_ids                   # 低相似 → 行业背景
-    for new_id in ("300014.SZ", "300750.SZ", "300919.SZ", "002074.SZ"):
-        assert new_id in background_ids                    # v7 新增 5 家 → 行业背景
-        # （300207.SZ 欣旺达演示期临时出库；expand 脚本回库后恢复 5 家断言）
+    for new_id in ("002074.SZ",):
+        assert new_id in background_ids                    # 国轩低相似 → 行业背景
+        # （300207/300014/300750/300919 已随 E 维市场共享值补齐升入可参照列）
 
 
 # ---------------------------------------------------------------------------

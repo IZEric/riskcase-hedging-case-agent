@@ -192,7 +192,8 @@ def test_score_match_wanrun_null_notional_degrades(store):
     assert m["red_line_status"] == "unknown"          # 无可算年度 → fail-closed unknown
     # 严格口径实算：1.75/5.0 = 0.35（案例侧 B1/B3/C3/E1—E3 null + notional 全
     # null，仅 A4/B2/C4/D 维两侧有值）——缺口如实，低于裕能配对
-    assert m["coverage"] == pytest.approx(0.35, abs=0.01)
+    # v9（2026-12-16）：E 维市场共享值补齐（原案例侧 E null 压制 coverage）
+    assert m["coverage"] == pytest.approx(0.55, abs=0.01)
 
 def test_band_thresholds_pinned():
     # 分档阈值是登记参数（方案 §4.7）：S ≥ 0.75 高 / 0.55–0.75 中 /
