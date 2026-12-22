@@ -1,10 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Markdown from "@/components/markdown";
 import SimilarityScatter, { type ScatterDot } from "@/components/similarity-scatter";
-import { API_BASE, apiFetch, useRequireAuth } from "@/lib/auth-client";
+import { API_BASE, apiFetch, getRole, useRequireAuth } from "@/lib/auth-client";
 
 // 表单字段定义（与引擎 CompanyForm 一致；demo: true 的字段常用仿真值占位）
 type FieldDef = {
@@ -44,10 +44,25 @@ const API = "http://localhost:8000";
 
 type UploadedDoc = { filename: string; chars: number; scanned: boolean };
 
+type AnalysisFlow = {
+  company_profile: {
+    identity: { company_name: string; company_id: string; commodity: string; period: string };
+    business: { main_business: string; commodity_dependence: string; procurement_mode: string;
+                hedging_status: { c1: number | null; c2: number | null; red_line_status: string } };
+    financial: { item: string; value: string | null; source: string }[];
+    conclusion: string;
+  };
+  risk_paths: { path_id: string; order: number; severity: string; name: string;
+                description: string; transmission: string; support: string; allowed_wording: string }[];
+  risk_management_requirement: { requirement: string; priority: string; basis: string }[];
+};
+
 type AnalysisResult = {
   report_analyst: string;
   report_boss: string;
   scatter?: ScatterDot[];
+  analysis_flow?: AnalysisFlow;
+  bundle?: Record<string, unknown>;
   [key: string]: unknown;
 };
 
@@ -110,6 +125,8 @@ export default function AnalyzePage() {
   const router = useRouter();
   // 认证守卫：/api/me 服务器侧验证会话（token 存在不等于有效），未登录/失效回登录页
   const ready = useRequireAuth();
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => { setIsAdmin(getRole() === "admin"); }, []);
   const [values, setValues] = useState<Record<string, string>>({
     direction: "买入",
     lithium_dependence: "主原料",
@@ -192,6 +209,18 @@ export default function AnalyzePage() {
       : result.report_analyst
     : "";
   const pretty = prettifyReport(report);
+
+  const downloadBundle = () => {
+    if (!result?.bundle) return;
+    const blob = new Blob([JSON.stringify(result.bundle, null, 2)],
+                          { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `CaseAnalysisBundle_${(result.bundle as Record<string, string>).generation_id ?? "web"}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const inputCls =
     "mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-cyan-600 focus:outline-none focus:ring-1 focus:ring-cyan-600";
@@ -308,8 +337,116 @@ export default function AnalyzePage() {
         {error && <p className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       </div>
 
+      {result?.analysis_flow && (() => {
+        const f = result.analysis_flow;
+        const sevCls = (sv: string) =>
+          sv === "高" ? "bg-red-50 text-red-700 border-red-200"
+          : sv === "中" ? "bg-amber-50 text-amber-700 border-amber-200"
+          : "bg-slate-50 text-slate-500 border-slate-200";
+        return (
+          <>
+            {/* ── 第二步：企业画像 ── */}
+            <div className="mt-8 rounded-xl border border-ink/10 bg-white p-6 shadow-[0_1px_2px_rgba(11,27,43,0.05)]">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-6 w-6 items-center justify-center rounded bg-ink text-[11px] font-bold text-white">1</span>
+                <h2 className="text-base font-semibold text-ink">企业画像</h2>
+              </div>
+              <div className="mt-4 grid gap-4 lg:grid-cols-3">
+                <div className="rounded-lg bg-paper/80 p-4">
+                  <div className="text-xs font-medium text-brass">主体身份</div>
+                  <div className="mt-1.5 text-sm font-medium text-slate-900">{f.company_profile.identity.company_name}</div>
+                  <div className="mt-0.5 text-xs text-slate-500">{f.company_profile.identity.company_id} · {f.company_profile.identity.commodity} · 基准期 {f.company_profile.identity.period}</div>
+                </div>
+                <div className="rounded-lg bg-paper/80 p-4">
+                  <div className="text-xs font-medium text-brass">业务与模式</div>
+                  <div className="mt-1.5 space-y-0.5 text-xs text-slate-600">
+                    <div>商品依赖：{f.company_profile.business.commodity_dependence ?? "—"}</div>
+                    <div>采购模式：{f.company_profile.business.procurement_mode ?? "—"}</div>
+                  </div>
+                </div>
+                <div className="rounded-lg bg-paper/80 p-4">
+                  <div className="text-xs font-medium text-brass">套保现状</div>
+                  <div className="mt-1.5 space-y-0.5 text-xs text-slate-600">
+                    <div>C1 覆盖率：<span className="tabular-nums font-semibold text-slate-900">
+                      {f.company_profile.business.hedging_status.c1 == null ? "未披露" : `${Math.round(f.company_profile.business.hedging_status.c1 * 10000) / 100}%`}</span></div>
+                    <div>红线状态：<span className="font-semibold">{f.company_profile.business.hedging_status.red_line_status}</span></div>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-4 rounded-lg bg-slate-50 p-3.5">
+                <div className="text-xs font-medium text-brass">画像结论</div>
+                <p className="mt-1 text-sm leading-relaxed text-slate-700">{f.company_profile.conclusion}</p>
+              </div>
+            </div>
+
+            {/* ── 第二步：风险传导路径 ── */}
+            <div className="mt-6 rounded-xl border border-ink/10 bg-white p-6 shadow-[0_1px_2px_rgba(11,27,43,0.05)]">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-6 w-6 items-center justify-center rounded bg-ink text-[11px] font-bold text-white">2</span>
+                <h2 className="text-base font-semibold text-ink">风险传导路径</h2>
+                <span className="text-xs text-slate-400">主到次排列 · 确定性推导</span>
+              </div>
+              <div className="mt-4 space-y-3">
+                {f.risk_paths.map((rp) => (
+                  <div key={rp.path_id} className="rounded-lg border border-slate-200 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-sm font-semibold text-slate-900">{rp.name}</div>
+                      <span className={`rounded border px-2 py-0.5 text-xs ${sevCls(rp.severity)}`}>
+                        严重度：{rp.severity}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 text-xs text-slate-400">{rp.transmission}</div>
+                    <div className="mt-1.5 text-xs text-slate-500">依据：{rp.support}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* ── 第二步：风险管理需求 ── */}
+            <div className="mt-6 rounded-xl border border-ink/10 bg-white p-6 shadow-[0_1px_2px_rgba(11,27,43,0.05)]">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-6 w-6 items-center justify-center rounded bg-ink text-[11px] font-bold text-white">3</span>
+                <h2 className="text-base font-semibold text-ink">风险管理需求</h2>
+                <span className="text-xs text-slate-400">按优先级排列</span>
+              </div>
+              <div className="mt-4 space-y-2">
+                {f.risk_management_requirement.map((q, i) => (
+                  <div key={i} className="flex items-start gap-3 rounded-lg border border-slate-200 p-3.5">
+                    <span className={`shrink-0 rounded px-2 py-0.5 text-xs font-medium
+                                      ${q.priority === "高" ? "bg-red-50 text-red-700"
+                                        : q.priority === "中" ? "bg-amber-50 text-amber-700"
+                                        : "bg-slate-100 text-slate-500"}`}>
+                      {q.priority}
+                    </span>
+                    <div>
+                      <div className="text-sm font-medium text-slate-900">{q.requirement}</div>
+                      <div className="mt-0.5 text-xs text-slate-500">依据：{q.basis}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </>
+        );
+      })()}
+
       {result && (result.scatter?.length ?? 0) > 0 && (
-        <div className="mt-8 rounded-lg border border-slate-200 bg-white p-6">
+        <div className="mt-6 rounded-xl border border-ink/10 bg-white p-6 shadow-[0_1px_2px_rgba(11,27,43,0.05)]">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-6 w-6 items-center justify-center rounded bg-ink text-[11px] font-bold text-white">4</span>
+            <h2 className="text-base font-semibold text-ink">风险敞口与相似企业分布</h2>
+          </div>
+          <p className="mt-1 text-sm text-slate-600">
+            横轴 = 与本企业的风险相似度，纵轴 = 案例企业年末套保覆盖率 C1；悬停查看明细，点击圆点进入企业档案页（Wiki）。
+          </p>
+          <div className="mt-3">
+            <SimilarityScatter dots={result.scatter ?? []} />
+          </div>
+        </div>
+      )}
+
+      {result && (result.scatter?.length ?? 0) > 0 && (
+        <div className="mt-6 rounded-lg border border-slate-200 bg-white p-6">
           <h2 className="text-lg font-semibold">相似企业点阵图</h2>
           <p className="mt-1 text-sm text-slate-600">
             相似度带上每个圆点 = 一家案例企业（按相似度定位、错行避让重叠），下方按得分排序成卡；悬停看明细，点击进企业档案页（Wiki）。红色小点 = 已触红线，橙星 = 本企业基准。
@@ -323,7 +460,16 @@ export default function AnalyzePage() {
       {result && (
         <div className="mt-8">
           <div className="rounded-lg border border-slate-200 bg-white p-6">
-            <h2 className="text-lg font-semibold text-slate-900">{pretty.title}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold text-slate-900">{pretty.title}</h2>
+              {isAdmin && result?.bundle && (
+                <button type="button" onClick={downloadBundle}
+                        className="cursor-pointer rounded-lg border border-ink/20 px-3 py-1.5
+                                   text-xs font-medium text-ink transition-colors hover:border-brass hover:text-brass">
+                  下载 JSON（CaseAnalysisBundle）
+                </button>
+              )}
+            </div>
             {pretty.chips.length > 0 && (
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 {pretty.chips.map((c) => (

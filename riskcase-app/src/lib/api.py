@@ -20,7 +20,7 @@ from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ValidationError
 
-from src.lib import analyze, auth, company_view, qa, report, vstore
+from src.lib import analysis_flow, analyze, auth, company_view, qa, report, vstore
 from src.lib.analyze import CompanyForm
 from src.lib.data_store import load_all
 
@@ -171,8 +171,12 @@ def analyze_endpoint(req: AnalyzeRequest,
                                       audience=req.audience, extra_docs=extra_docs)
     except RuntimeError as exc:  # 案例库为空等 fail-loud
         raise HTTPException(500, str(exc)) from exc
+    flow = analysis_flow.build_analysis_flow(result, _STATE["store"],
+                                             PROJECT_ROOT / "riskcase-app" / "data")
     return {**result,
             "scatter": company_view.scatter_from_result(result, _STATE["store"]),
+            "analysis_flow": flow,
+            "bundle": analysis_flow.build_bundle(result["exposure"], flow, result, _STATE["store"]),
             "report_analyst": report.render_report(result, "analyst"),
             "report_boss": report.render_report(result, "boss")}
 
