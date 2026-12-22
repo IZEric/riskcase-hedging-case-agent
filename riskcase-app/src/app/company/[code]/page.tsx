@@ -15,6 +15,16 @@ type Detail = {
   source_type: string;
   coverage_simulated?: boolean;
   a4_dependence?: string | null;
+  effect_verification?: {
+    metric?: string;
+    gm_volatility_pp?: number | null;
+    negative_gm_years?: number;
+    years_covered?: number[];
+    classification?: string;
+    classification_note?: string;
+    lithium_vol_benchmark?: number;
+    registered_param?: string;
+  } | null;
   overview?: string | null;
   overview_source?: string | null;
   overview_image?: string | null;
@@ -207,6 +217,35 @@ export default function CompanyDetailPage() {
           );
         })}
       </div>
+
+      {detail.effect_verification && (() => {
+        const ev = detail.effect_verification;
+        const cls = ev.classification ?? "INSUFFICIENT_DATA";
+        const stable = cls === "STABLE_EFFECTIVE";
+        const badge = stable ? "效果验证：利润平稳（支撑参照）"
+          : cls === "VOLATILE_UNVERIFIED" ? "效果存疑：利润波动剧烈"
+          : "样本不足：效果未验证";
+        const cls2 = stable ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+          : cls === "VOLATILE_UNVERIFIED" ? "bg-red-50 text-red-700 border-red-200"
+          : "bg-slate-50 text-slate-500 border-slate-200";
+        return (
+          <>
+            <h2 className="mt-8 text-base font-semibold">套保效果验证</h2>
+            <div className={`mt-3 rounded-lg border p-5 text-sm ${cls2}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-base font-semibold">{badge}</span>
+                <span className="text-xs opacity-80">{ev.years_covered?.join(" / ")} 年度真实序列</span>
+              </div>
+              <div className="mt-3 grid gap-2 text-xs sm:grid-cols-3">
+                <div>毛利率年度波动：<span className="font-semibold">{ev.gm_volatility_pp ?? "—"} pp</span></div>
+                <div>负毛利年度：<span className="font-semibold">{ev.negative_gm_years ?? 0} 年</span></div>
+                <div>对照基准：碳酸锂年化波动 {ev.lithium_vol_benchmark ? Math.round(ev.lithium_vol_benchmark * 100) : "—"}%</div>
+              </div>
+              <p className="mt-2 text-xs opacity-80">{ev.classification_note}</p>
+            </div>
+          </>
+        );
+      })()}
 
       <h2 className="mt-8 text-base font-semibold">相似企业</h2>
       <div className="mt-3 space-y-2">
