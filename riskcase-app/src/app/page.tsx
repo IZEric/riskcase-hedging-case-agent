@@ -1,7 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { FileSearch2, MessageSquareText, Building2, Boxes, UploadCloud, Settings2 } from "lucide-react";
 import { useRequireAuth } from "@/lib/auth-client";
+
+const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  "风险分析": FileSearch2,
+  "案例问答": MessageSquareText,
+  "案例库": Building2,
+  "产品中心": Boxes,
+  "案例库管理": UploadCloud,
+  "设置": Settings2,
+};
 
 const ENTRIES = [
   {
@@ -43,26 +53,47 @@ export default function Home() {
   if (!ready) return null;
   return (
     <div>
-      <h1 className="text-2xl font-semibold">RiskCase</h1>
-      <p className="mt-2 text-slate-600">套保风险案例问答引擎</p>
-      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {ENTRIES.map((entry) => (
-          <Link
-            key={entry.href}
-            href={entry.href}
-            className="cursor-pointer rounded-lg border border-slate-200 bg-white p-5 transition-colors hover:border-cyan-600"
-          >
-            <div className="flex items-center justify-between">
-              <div className="font-medium">{entry.title}</div>
-              {entry.tag && (
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
-                  {entry.tag}
+      <div className="anim-fade-up">
+        <h1 className="font-display text-4xl font-semibold tracking-wide text-ink">RiskCase</h1>
+        <div className="mt-3 flex items-center gap-3">
+          <span className="h-px w-10 bg-brass" />
+          <p className="text-sm tracking-wide text-slate-500">套保风险案例问答引擎</p>
+        </div>
+      </div>
+
+      <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {ENTRIES.map((entry, i) => {
+          const Icon = ICONS[entry.title] ?? Building2;
+          return (
+            <Link
+              key={entry.href}
+              href={entry.href}
+              className="anim-fade-up group cursor-pointer rounded-xl border border-ink/10 bg-white
+                         p-5 shadow-[0_1px_2px_rgba(11,27,43,0.05)] transition-all duration-200
+                         hover:-translate-y-0.5 hover:border-petrol/50 hover:shadow-lg"
+              style={{ animationDelay: `${i * 0.06}s` }}
+            >
+              <div className="flex items-center justify-between">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-ink text-white
+                                 transition-colors group-hover:bg-petrol">
+                  <Icon className="h-4.5 w-4.5" />
                 </span>
-              )}
-            </div>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">{entry.desc}</p>
-          </Link>
-        ))}
+                {entry.tag && (
+                  <span className="rounded-full border border-brass/40 bg-brass/5 px-2 py-0.5
+                                   text-[10px] font-medium text-brass">
+                    {entry.tag}
+                  </span>
+                )}
+              </div>
+              <div className="mt-3 font-medium text-ink">{entry.title}</div>
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{entry.desc}</p>
+              <div className="mt-3 flex items-center gap-1 text-xs text-petrol opacity-0
+                              transition-opacity group-hover:opacity-100">
+                进入 <span aria-hidden>→</span>
+              </div>
+            </Link>
+          );
+        })}
       </div>
     </div>
   );

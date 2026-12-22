@@ -167,8 +167,8 @@ def test_split_matches_follows_task5_trio(store):
     assert [e["company_id"] for e in split["not_referenceable"]] == \
         ["301358.SZ", "300432.SZ"]
     assert [e["company_id"] for e in split["referenceable"]] == \
-        ["300769.SZ", "603906.SH", "002805.SZ", "300207.SZ", "300919.SZ",
-         "300014.SZ", "300750.SZ", "300037.SZ"]
+        ["300769.SZ", "603906.SH", "002805.SZ", "300919.SZ", "300014.SZ",
+         "300207.SZ", "300750.SZ", "300037.SZ"]
     two_cols = [e["company_id"] for e in split["referenceable"]
                 + split["not_referenceable"]]
     assert "688275.SH" not in two_cols                     # INSUFFICIENT 不入两列
@@ -229,9 +229,10 @@ def test_run_analysis_form_run_restores_task5_trio(store):
     # v8：德方纳米真实财务入库后回到首位（603906 次之，其余不变）
     # v9（2026-12-16）：WIND 真实财务入库 + E 维市场共享值补齐 →
     # 亿纬/宁德/中伟/欣旺达 4 家真实核验企业升入可参照列
+    # v10：欣旺达 WIND 真实财务入库（FY2025 毛利率 -1.28% 真实值）→ 其相似度位次后移
     assert [e["company_id"] for e in r["referenceable"]] == \
-        ["300769.SZ", "603906.SH", "002805.SZ", "300207.SZ", "300919.SZ",
-         "300014.SZ", "300750.SZ", "300037.SZ"]
+        ["300769.SZ", "603906.SH", "002805.SZ", "300919.SZ", "300014.SZ",
+         "300207.SZ", "300750.SZ", "300037.SZ"]
     two_cols = [e["company_id"] for e in r["referenceable"]
                 + r["not_referenceable"]]
     assert "688275.SH" not in two_cols
