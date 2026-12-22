@@ -75,3 +75,32 @@ body {
   40% { transform: translateY(-4px); opacity: 1; }
 }
 .anim-dot { animation: dot-bounce 1.2s ease-in-out infinite; }
+
+
+/* ── 新色板工具类显式定义（theme.extend 加载异常时的兜底，语义与配置一致） ── */
+.bg-ink { background-color: var(--ink); }
+.bg-ink-2 { background-color: var(--ink-2); }
+.hover\:bg-ink-2:hover { background-color: var(--ink-2); }
+.bg-paper { background-color: var(--paper); }
+.bg-paper\/60 { background-color: rgba(246, 245, 241, 0.6); }
+.text-brass { color: var(--brass); }
+.text-brass-light { color: #d97706; }
+.bg-brass { background-color: var(--brass); }
+.bg-brass\/5 { background-color: rgba(180, 83, 9, 0.05); }
+.border-brass { border-color: var(--brass); }
+.border-brass\/40 { border-color: rgba(180, 83, 9, 0.4); }
+.border-brass-light { border-color: #d97706; }
+.hover\:border-brass:hover { border-color: var(--brass); }
+.hover\:border-brass-light:hover { border-color: #d97706; }
+.hover\:bg-brass:hover { background-color: var(--brass); }
+.hover\:text-white { color: #fff; }
+.text-petrol { color: var(--petrol); }
+.bg-petrol { background-color: var(--petrol); }
+.border-petrol { border-color: var(--petrol); }
+.border-petrol\/50 { border-color: rgba(14, 116, 144, 0.5); }
+.hover\:border-petrol\/50:hover { border-color: rgba(14, 116, 144, 0.5); }
+.focus\:border-petrol:focus { border-color: var(--petrol); }
+.focus\:ring-petrol:focus { --tw-ring-color: var(--petrol); }
+.ring-petrol { --tw-ring-color: var(--petrol); }
+.group:hover .group-hover\:bg-petrol { background-color: var(--petrol); }
+.hover\:bg-ink-2:hover { background-color: var(--ink-2); }

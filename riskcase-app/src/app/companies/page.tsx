@@ -3,20 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { API_BASE, apiFetch, useRequireAuth } from "@/lib/auth-client";
-import { pct, redLabel, redCls, sourceLabel, sourceCls } from "@/lib/format";
 
 type Card = {
   company_id: string;
   company_name: string;
   commodity: string;
   direction_code: string;
-  main_business: string;
   period: string;
-  source_type: string;
-  c1: number | null;
-  c2: number | null;
-  coverage_simulated: boolean;
-  red_line_status: string;
 };
 
 export default function CompaniesPage() {
@@ -50,32 +43,19 @@ export default function CompaniesPage() {
             <Link
               key={c.company_id}
               href={`/company/${encodeURIComponent(c.company_id)}`}
-              className="cursor-pointer rounded-lg border border-slate-200 bg-white p-5 transition-colors hover:border-cyan-600"
+              className="group cursor-pointer rounded-xl border border-ink/10 bg-white p-5
+                         shadow-[0_1px_2px_rgba(11,27,43,0.05)] transition-all duration-200
+                         hover:-translate-y-0.5 hover:border-petrol/50 hover:shadow-lg"
             >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="font-medium text-slate-900">{c.company_name}</div>
-                  <div className="mt-0.5 text-xs text-slate-500">{c.company_id} · {c.period}</div>
+              <div className="flex items-center justify-between">
+                <div className="font-display text-lg font-semibold tracking-wide text-ink">
+                  {c.company_name}
                 </div>
-                <span className={`whitespace-nowrap rounded border px-1.5 py-0.5 text-xs ${sourceCls(c.source_type)}`}>
-                  {sourceLabel(c.source_type)}
+                <span aria-hidden className="text-slate-300 transition-all group-hover:translate-x-0.5 group-hover:text-petrol">
+                  →
                 </span>
               </div>
-              <p className="mt-2 line-clamp-2 text-sm text-slate-600">{c.main_business}</p>
-              <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="rounded bg-slate-100 px-2 py-0.5 text-slate-600">
-                  C1 {pct(c.c1)}{c.coverage_simulated && "（仿真）"}
-                </span>
-                <span className="rounded bg-slate-100 px-2 py-0.5 text-slate-600">
-                  C2 {pct(c.c2)}
-                </span>
-                <span className={`rounded border px-2 py-0.5 ${redCls(c.red_line_status)}`}>
-                  {redLabel(c.red_line_status)}
-                </span>
-                <span className="rounded bg-slate-100 px-2 py-0.5 text-slate-600">
-                  {c.direction_code === "INPUT_COST" ? "成本端" : "收入端"}
-                </span>
-              </div>
+              <div className="mt-1.5 text-xs tabular-nums tracking-wide text-slate-400">{c.company_id}</div>
             </Link>
           ))}
         </div>

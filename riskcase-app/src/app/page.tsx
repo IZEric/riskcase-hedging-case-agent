@@ -6,8 +6,7 @@ import { useRequireAuth } from "@/lib/auth-client";
 
 const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   "风险分析": FileSearch2,
-  "案例问答": MessageSquareText,
-  "案例库": Building2,
+    "案例库": Building2,
   "产品中心": Boxes,
   "案例库管理": UploadCloud,
   "设置": Settings2,
@@ -18,11 +17,6 @@ const ENTRIES = [
     href: "/analyze",
     title: "风险分析",
     desc: "填写企业资料或上传 PDF，生成敞口判断、相似企业点阵图与热力图、可参照/不可参照清单与经营建议。",
-  },
-  {
-    href: "/ask",
-    title: "案例问答",
-    desc: "用自然语言提问，回答带逐字核验的原文出处与数据缺口声明。",
   },
   {
     href: "/companies",

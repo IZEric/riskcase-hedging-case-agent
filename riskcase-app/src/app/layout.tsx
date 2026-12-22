@@ -11,7 +11,6 @@ export const metadata: Metadata = {
 
 const NAV = [
   { href: "/analyze", label: "风险分析" },
-  { href: "/ask", label: "案例问答" },
   { href: "/companies", label: "案例库" },
   { href: "/products", label: "产品中心" },
   { href: "/library", label: "案例库管理" },
