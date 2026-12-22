@@ -13,7 +13,7 @@ SKILL = Path.home() / ".agents" / "skills" / "wind-mcp-skill"
 APP = Path(__file__).resolve().parents[1] / "riskcase-app"
 SRC_TAG = "WIND-Alice-2026-12-16"
 PERIODS = "CY2021,CY2022,CY2023,CY2024,CY2025"
-TARGETS = ["300014.SZ", "300750.SZ", "300919.SZ", "002074.SZ", "300769.SZ"]
+TARGETS = ["300014.SZ", "300750.SZ", "300919.SZ", "002074.SZ", "300769.SZ", "300207.SZ"]
 
 # 摘要条目名 → (我们的字段, 换算)
 ITEM_MAP = {
