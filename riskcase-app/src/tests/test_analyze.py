@@ -168,7 +168,7 @@ def test_split_matches_follows_task5_trio(store):
         ["301358.SZ", "300432.SZ"]
     assert [e["company_id"] for e in split["referenceable"]] == \
         ["300769.SZ", "603906.SH", "002805.SZ", "300207.SZ", "300919.SZ",
-         "300014.SZ", "300037.SZ", "300750.SZ"]
+         "300014.SZ", "300750.SZ", "300037.SZ"]
     two_cols = [e["company_id"] for e in split["referenceable"]
                 + split["not_referenceable"]]
     assert "688275.SH" not in two_cols                     # INSUFFICIENT 不入两列
@@ -206,7 +206,7 @@ def test_run_analysis_injects_market_e(store):
     # 注入随 exposure 返回（含 provenance），target.indicators 已带 E 值
     # v9：E1/E2 以 Wind Alice 结算价全序列重算（0.1729/0.2166），E3 保留原转录
     assert r["exposure"]["target"]["indicators"]["E1"] == 0.1729
-    assert r["exposure"]["target"]["indicators"]["E3"] == -0.04
+    assert r["exposure"]["target"]["indicators"]["E3"] == -0.0289
     assert r["exposure"]["market_reference"]["source_type"] == "REAL"
     assert not any("E 维" in g and "未收集" in g for g in r["data_gaps"])
 
