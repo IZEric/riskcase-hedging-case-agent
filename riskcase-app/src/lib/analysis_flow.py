@@ -7,6 +7,8 @@
     严重度由敞口状态（C1 红线 + 效果验证）推导
 - risk_management_requirement: 由红线状态与行情分位推导的需求清单，
     优先级确定性判定
+- risk_quant: 价格敏感性表（±10/30/50%）+ 历史情景重放（2023-2025 年度
+    涨跌幅），输入表单 B1/B2/cost + market_history LC 结算价序列
 - analysis_bundle: CaseAnalysisBundle 核心结构（信封 + 第二步产物 +
     第三步敞口 + 第四步案例参照），供管理员下载
 
@@ -16,6 +18,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import statistics
 from datetime import date
 from pathlib import Path
 
@@ -175,6 +179,100 @@ def build_requirements(exp: dict, effect: dict | None) -> list[dict]:
     return reqs
 
 
+def build_risk_quant(exp: dict, data_dir: Path) -> dict:
+    """风险量化：价格敏感性表 + 历史情景重放（全部确定性计算，零 LLM）。
+
+    输入：表单 B1（碳酸锂成本占营业成本比）/ B2（营业总收入亿元）/
+    cost_total_100m（营业成本亿元）+ data/market_history.json LC 结算价序列。
+    口径：静态线性测算——以填报期成本/收入为基数，不含套保头寸对冲后净损益；
+    B1 或 cost_total 缺失 → available=False + 缺口声明（不插补、不编造）。
+    """
+    ind = exp.get("target", {}).get("indicators", {})
+    b1 = ind.get("B1")
+    b2 = ind.get("B2")
+    cost_total = exp.get("target", {}).get("cost_total_100m")
+
+    # ---- 行情统计（与 B1 无关，先算；B1 缺失时也可披露波动率）----
+    mh_path = data_dir / "market_history.json"
+    mh: dict = {}
+    if mh_path.exists():
+        try:
+            mh = json.loads(mh_path.read_text(encoding="utf-8"))
+        except Exception:
+            mh = {}
+    pairs = [(str(d), float(p)) for d, p in (mh.get("pairs") or []) if p]
+    vol_ann = None
+    annual_changes: list[dict] = []
+    if len(pairs) > 30:
+        prices = [p for _, p in pairs]
+        rets = [math.log(prices[i] / prices[i - 1])
+                for i in range(1, len(prices)) if prices[i - 1] > 0]
+        vol_ann = statistics.stdev(rets) * math.sqrt(252) if len(rets) > 30 else None
+        by_year: dict[str, list[tuple[str, float]]] = {}
+        for d, p in pairs:
+            by_year.setdefault(d[:4], []).append((d, p))
+        prev_end = None
+        for y in sorted(by_year):
+            seq = sorted(by_year[y])
+            end_px = seq[-1][1]
+            base_px = prev_end if prev_end is not None else seq[0][1]
+            if base_px > 0:
+                annual_changes.append({
+                    "year": y, "base": base_px, "end": end_px,
+                    "chg": end_px / base_px - 1,
+                    "partial": prev_end is None,
+                    "from": seq[0][0], "to": seq[-1][0]})
+            prev_end = end_px
+
+    price_meta = {"instrument": mh.get("instrument"),
+                  "indicator": mh.get("indicator"),
+                  "source": mh.get("source"),
+                  "days": mh.get("days", len(pairs))}
+
+    if b1 is None or cost_total in (None, 0) or not b2:
+        return {"available": False, "price_meta": price_meta,
+                "lc_vol_annual": round(vol_ann, 4) if vol_ann else None,
+                "annual_changes": annual_changes,
+                "note": "碳酸锂成本占比（B1）或营业成本/收入未填报，"
+                        "敏感性测算不可算——如实缺口，不插补。"}
+
+    lithium_cost_yi = float(b1) * float(cost_total)          # 碳酸锂年采购成本（亿元）
+    revenue_yi = float(b2)
+
+    def impact(chg: float) -> dict:
+        cost_impact = lithium_cost_yi * chg                  # 成本端影响（亿元）
+        gm_pp = cost_impact / revenue_yi * 100 if revenue_yi else None  # 毛利率影响（pp）
+        return {"cost_impact_yi": round(cost_impact, 2),
+                "gm_impact_pp": round(gm_pp, 2) if gm_pp is not None else None}
+
+    sensitivity = []
+    for pct in (0.50, 0.30, 0.10, -0.10, -0.30, -0.50):
+        row = {"price_change": pct, "label": f"{'+' if pct > 0 else ''}{round(pct * 100):g}%"}
+        row.update(impact(pct))
+        sensitivity.append(row)
+
+    scenarios = []
+    for a in annual_changes:
+        row = {"year": a["year"], "price_change": round(a["chg"], 4),
+               "label": (f"{'+' if a['chg'] > 0 else ''}{round(a['chg'] * 100, 1):g}%"),
+               "window": f"{a['from'][:4]}-{a['from'][4:6]}-{a['from'][6:]}"
+                         f"→{a['to'][:4]}-{a['to'][4:6]}-{a['to'][6:]}"}
+        row.update(impact(a["chg"]))
+        scenarios.append(row)
+
+    notes = ["静态口径：以填报期营业成本与收入为基数线性测算，不含套保头寸对冲后的净损益；"
+             "实际净影响 = 未套保部分 × 本表影响"]
+    if any(a["partial"] for a in annual_changes):
+        notes.append("2023 年序列自 2023-07-21 起（LC 主力连续可得起点），当年涨跌幅以此为基")
+    return {"available": True, "price_meta": price_meta,
+            "b1": b1, "revenue_yi": revenue_yi,
+            "lithium_cost_yi": round(lithium_cost_yi, 2),
+            "lc_vol_annual": round(vol_ann, 4) if vol_ann else None,
+            "annual_changes": annual_changes,
+            "sensitivity": sensitivity, "scenario_replay": scenarios,
+            "notes": notes}
+
+
 def build_bundle(exp: dict, flow: dict, result: dict, store: dict) -> dict:
     """CaseAnalysisBundle 核心结构（对齐基座冻结版 Schema 字段）。"""
     flow_json = json.dumps(flow, sort_keys=True, ensure_ascii=False)
@@ -225,4 +323,5 @@ def build_analysis_flow(result: dict, store: dict, data_dir: Path) -> dict:
         "company_profile": build_company_profile(exp, store),
         "risk_paths": paths,
         "risk_management_requirement": reqs,
+        "risk_quant": build_risk_quant(exp, data_dir),
     }

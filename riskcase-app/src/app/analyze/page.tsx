@@ -55,6 +55,20 @@ type AnalysisFlow = {
   risk_paths: { path_id: string; order: number; severity: string; name: string;
                 description: string; transmission: string; support: string; allowed_wording: string }[];
   risk_management_requirement: { requirement: string; priority: string; basis: string }[];
+  risk_quant?: RiskQuant;
+};
+
+type RiskQuant = {
+  available: boolean;
+  price_meta?: { instrument?: string; indicator?: string; source?: string; days?: number };
+  b1?: number; revenue_yi?: number; lithium_cost_yi?: number;
+  lc_vol_annual?: number | null;
+  sensitivity?: { price_change: number; label: string; cost_impact_yi: number; gm_impact_pp: number | null }[];
+  scenario_replay?: { year: string; price_change: number; label: string; window: string;
+                      cost_impact_yi: number; gm_impact_pp: number | null }[];
+  annual_changes?: { year: string; chg: number; partial: boolean }[];
+  note?: string;
+  notes?: string[];
 };
 
 type AnalysisResult = {
@@ -426,6 +440,119 @@ export default function AnalyzePage() {
                 ))}
               </div>
             </div>
+            {/* ── 第二步：风险量化（敏感性 + 历史情景重放）── */}
+            {f.risk_quant && (() => {
+              const q = f.risk_quant;
+              const impCls = (v: number) =>
+                v > 0 ? "text-red-600" : v < 0 ? "text-emerald-600" : "text-slate-500";
+              return (
+                <div className="mt-6 rounded-xl border border-ink/10 bg-white p-6 shadow-[0_1px_2px_rgba(11,27,43,0.05)]">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-6 w-6 items-center justify-center rounded bg-ink text-[11px] font-bold text-white">4</span>
+                    <h2 className="text-base font-semibold text-ink">风险量化</h2>
+                    <span className="text-xs text-slate-400">价格敏感性 · 历史情景重放 · 确定性计算</span>
+                  </div>
+                  {!q.available ? (
+                    <div className="mt-4 rounded-lg bg-amber-50 p-4 text-sm leading-relaxed text-amber-800">
+                      {q.note}
+                      {typeof q.lc_vol_annual === "number" && (
+                        <div className="mt-2 text-xs text-amber-700">
+                          行情侧可算项：LC 主力连续年化波动率
+                          {" "}{(q.lc_vol_annual * 100).toFixed(1)}%（近 {q.price_meta?.days ?? "—"} 个交易日，
+                          来源 {q.price_meta?.source ?? "—"}）。
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                        <div className="rounded-lg bg-paper/80 p-4">
+                          <div className="text-xs font-medium text-brass">LC 年化波动率</div>
+                          <div className="mt-1 text-xl font-semibold tabular-nums text-slate-900">
+                            {(q.lc_vol_annual ?? 0) * 100 >= 0 ? `${((q.lc_vol_annual ?? 0) * 100).toFixed(1)}%` : "—"}
+                          </div>
+                          <div className="mt-0.5 text-xs text-slate-500">近 {q.price_meta?.days ?? "—"} 个交易日结算价，来源 {q.price_meta?.source ?? "—"}</div>
+                        </div>
+                        <div className="rounded-lg bg-paper/80 p-4">
+                          <div className="text-xs font-medium text-brass">碳酸锂年采购成本</div>
+                          <div className="mt-1 text-xl font-semibold tabular-nums text-slate-900">{q.lithium_cost_yi} 亿元</div>
+                          <div className="mt-0.5 text-xs text-slate-500">成本占比 B1 {(q.b1 ?? 0) * 100 >= 0 ? `${Math.round((q.b1 ?? 0) * 10000) / 100}%` : "—"} × 营业成本</div>
+                        </div>
+                        <div className="rounded-lg bg-paper/80 p-4">
+                          <div className="text-xs font-medium text-brass">测算基数</div>
+                          <div className="mt-1 text-xl font-semibold tabular-nums text-slate-900">收入 {q.revenue_yi} 亿元</div>
+                          <div className="mt-0.5 text-xs text-slate-500">毛利率影响（pp）= 成本影响 ÷ 营业总收入</div>
+                        </div>
+                      </div>
+                      <div className="mt-5">
+                        <div className="text-sm font-semibold text-slate-900">价格敏感性表</div>
+                        <div className="mt-2 overflow-x-auto rounded-lg border border-slate-200">
+                          <table className="w-full text-left text-sm">
+                            <thead>
+                              <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500">
+                                <th className="px-4 py-2.5 font-medium">碳酸锂价格变动</th>
+                                <th className="px-4 py-2.5 font-medium">营业成本影响</th>
+                                <th className="px-4 py-2.5 font-medium">毛利率影响</th>
+                              </tr>
+                            </thead>
+                            <tbody className="tabular-nums">
+                              {(q.sensitivity ?? []).map((r) => (
+                                <tr key={r.label} className="border-b border-slate-100 last:border-0">
+                                  <td className="px-4 py-2.5 font-medium text-slate-900">{r.label}</td>
+                                  <td className={`px-4 py-2.5 ${impCls(r.cost_impact_yi)}`}>
+                                    {r.cost_impact_yi > 0 ? "+" : ""}{r.cost_impact_yi} 亿元
+                                  </td>
+                                  <td className={`px-4 py-2.5 ${impCls(r.gm_impact_pp ?? 0)}`}>
+                                    {r.gm_impact_pp == null ? "—" : `${r.gm_impact_pp > 0 ? "+" : ""}${r.gm_impact_pp} pp`}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                      <div className="mt-5">
+                        <div className="text-sm font-semibold text-slate-900">历史情景重放</div>
+                        <div className="mt-2 overflow-x-auto rounded-lg border border-slate-200">
+                          <table className="w-full text-left text-sm">
+                            <thead>
+                              <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500">
+                                <th className="px-4 py-2.5 font-medium">情景</th>
+                                <th className="px-4 py-2.5 font-medium">年度涨跌幅</th>
+                                <th className="px-4 py-2.5 font-medium">营业成本影响</th>
+                                <th className="px-4 py-2.5 font-medium">毛利率影响</th>
+                              </tr>
+                            </thead>
+                            <tbody className="tabular-nums">
+                              {(q.scenario_replay ?? []).map((r) => (
+                                <tr key={r.year} className="border-b border-slate-100 last:border-0">
+                                  <td className="px-4 py-2.5 font-medium text-slate-900">
+                                    {r.year} 年
+                                    <span className="ml-2 text-xs font-normal text-slate-400">{r.window}</span>
+                                  </td>
+                                  <td className={`px-4 py-2.5 ${impCls(r.price_change)}`}>{r.label}</td>
+                                  <td className={`px-4 py-2.5 ${impCls(r.cost_impact_yi)}`}>
+                                    {r.cost_impact_yi > 0 ? "+" : ""}{r.cost_impact_yi} 亿元
+                                  </td>
+                                  <td className={`px-4 py-2.5 ${impCls(r.gm_impact_pp ?? 0)}`}>
+                                    {r.gm_impact_pp == null ? "—" : `${r.gm_impact_pp > 0 ? "+" : ""}${r.gm_impact_pp} pp`}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                      <div className="mt-4 space-y-1 rounded-lg bg-slate-50 p-3.5">
+                        {(q.notes ?? []).map((n, i) => (
+                          <p key={i} className="text-xs leading-relaxed text-slate-500">{n}</p>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })()}
           </>
         );
       })()}
@@ -433,23 +560,11 @@ export default function AnalyzePage() {
       {result && (result.scatter?.length ?? 0) > 0 && (
         <div className="mt-6 rounded-xl border border-ink/10 bg-white p-6 shadow-[0_1px_2px_rgba(11,27,43,0.05)]">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-6 w-6 items-center justify-center rounded bg-ink text-[11px] font-bold text-white">4</span>
+            <span className="flex h-6 w-6 items-center justify-center rounded bg-ink text-[11px] font-bold text-white">5</span>
             <h2 className="text-base font-semibold text-ink">风险敞口与相似企业分布</h2>
           </div>
           <p className="mt-1 text-sm text-slate-600">
             横轴 = 与本企业的风险相似度，纵轴 = 案例企业年末套保覆盖率 C1；悬停查看明细，点击圆点进入企业档案页（Wiki）。
-          </p>
-          <div className="mt-3">
-            <SimilarityScatter dots={result.scatter ?? []} />
-          </div>
-        </div>
-      )}
-
-      {result && (result.scatter?.length ?? 0) > 0 && (
-        <div className="mt-6 rounded-lg border border-slate-200 bg-white p-6">
-          <h2 className="text-lg font-semibold">相似企业点阵图</h2>
-          <p className="mt-1 text-sm text-slate-600">
-            相似度带上每个圆点 = 一家案例企业（按相似度定位、错行避让重叠），下方按得分排序成卡；悬停看明细，点击进企业档案页（Wiki）。红色小点 = 已触红线，橙星 = 本企业基准。
           </p>
           <div className="mt-3">
             <SimilarityScatter dots={result.scatter ?? []} />

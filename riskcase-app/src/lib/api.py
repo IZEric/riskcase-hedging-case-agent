@@ -172,7 +172,7 @@ def analyze_endpoint(req: AnalyzeRequest,
     except RuntimeError as exc:  # 案例库为空等 fail-loud
         raise HTTPException(500, str(exc)) from exc
     flow = analysis_flow.build_analysis_flow(result, _STATE["store"],
-                                             PROJECT_ROOT / "riskcase-app" / "data")
+                                             PROJECT_ROOT / "data")
     return {**result,
             "scatter": company_view.scatter_from_result(result, _STATE["store"]),
             "analysis_flow": flow,
