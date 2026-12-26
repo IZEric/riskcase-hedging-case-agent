@@ -65,6 +65,7 @@ from typing import Callable, Literal
 
 from pydantic import BaseModel
 
+from src.lib import scenario_presets
 from src.lib.llm import chat
 from src.lib.similarity import RED_LINES, rank_matches, red_line_status, score_match
 from src.lib.verify import check_numbers
@@ -98,6 +99,12 @@ class CompanyForm(BaseModel):
     authorized_notional_100m: float | None = None   # 股东大会批准的商品衍生品授权额度（亿元，合约价值口径）
     hedge_system_disclosed: Literal["无", "仅提及", "齐备"] | None = None
     hedge_instruments: str | None = None            # 逗号分隔：期货,期权,掉期,远期
+    # v13 情景预设（负责人 2026-12-26 确认）：经营情景三选一，决定目标自报
+    # 红线的判定线值（参数包）；系统按毛利率给建议（suggest_scenario），
+    # 以用户选择为准。preset_custom_key 为企业自定义参数包 key（大企业专家
+    # 创设自己的预设），空则用系统预设。
+    business_scenario: Literal["pessimistic", "normal", "optimistic"] = "normal"
+    preset_custom_key: str | None = None
     debt_ratio: float
     gross_margin: float
     ocf_to_revenue: float
@@ -163,13 +170,17 @@ def judge_exposure(form: CompanyForm) -> dict:
     direction_code = _DIRECTION_CODES[form.direction]
     c1 = _ratio(form.notional_end_100m, form.cost_total_100m)
     c2 = _ratio(form.notional_purchased_100m, form.cost_total_100m)
+    # v13（情景预设）：目标自报红线按所选经营情景参数包的四线值判——
+    # 同样 C1=3%，正常情景 clear、悲观情景 hit_low（低配线收紧至 5%）
+    preset = scenario_presets.get_preset(form.business_scenario,
+                                         getattr(form, "preset_custom_key", None))
     red_line = red_line_status([{
         "year": _year_of(form.as_of),
         "c1": c1,
         "c2": c2,
         "zero_disclosed": False,          # 表单不收集零持仓声明，按未声明处理
         "source_type": "USER_PROVIDED",   # 自报数据 = 真实口径（设计 §10-1）
-    }])
+    }], red_lines=preset["red_lines"])
 
     target = {
         "company_id": form.company_id,
@@ -223,6 +234,16 @@ def judge_exposure(form: CompanyForm) -> dict:
             "c1": c1,
             "c2": c2,
             "red_line_status": red_line,
+            # v13 情景预设：所用参数包可追溯 + 系统建议（用户选择优先）
+            "scenario": {
+                "business_scenario": form.business_scenario,
+                "preset_id": preset["preset_id"],
+                "preset_name": preset["name"],
+                "preset_status": preset.get("param_status"),
+                "emphasis": preset.get("emphasis"),
+                "red_lines_applied": preset["red_lines"],
+                "suggest": scenario_presets.suggest_scenario(form.gross_margin),
+            },
             "target": target,
             "form_summary": form.model_dump(),
             "data_gaps": gaps}

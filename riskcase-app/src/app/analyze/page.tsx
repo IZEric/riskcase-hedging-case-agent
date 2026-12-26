@@ -37,6 +37,8 @@ const FIELDS: FieldDef[] = [
   { name: "authorized_notional_100m", label: "套保授权额度（亿元，公告口径）", type: "number", group: "套保情况" },
   { name: "hedge_system_disclosed", label: "套保制度披露", type: "select", options: ["无", "仅提及", "齐备"], group: "套保情况" },
   { name: "hedge_instruments", label: "套保工具（逗号分隔：期货,期权,掉期,远期）", type: "text", group: "套保情况" },
+  { name: "business_scenario", label: "经营情景（决定判定线值，系统会给出建议）", type: "select",
+    options: ["经营悲观", "经营正常", "经营乐观"], group: "基本信息" },
   { name: "debt_ratio", label: "资产负债率（0-1）", type: "number", group: "财务韧性" },
   { name: "gross_margin", label: "毛利率（0-1）", type: "number", group: "财务韧性" },
   { name: "ocf_to_revenue", label: "经营现金流/营收（0-1）", type: "number", group: "财务韧性" },
@@ -193,9 +195,12 @@ export default function AnalyzePage() {
     try {
       const numeric = new Set(FIELDS.filter((f) => f.type === "number").map((f) => f.name));
       const fields: Record<string, string | number> = {};
+      const SCENARIO_MAP: Record<string, string> = {
+        "经营悲观": "pessimistic", "经营正常": "normal", "经营乐观": "optimistic",
+      };
       for (const [k, v] of Object.entries(values)) {
         if (v === "") continue;
-        fields[k] = numeric.has(k) ? Number(v) : v;
+        fields[k] = numeric.has(k) ? Number(v) : (k === "business_scenario" ? (SCENARIO_MAP[v] ?? "normal") : v);
       }
       const resp = await apiFetch(`${API_BASE}/api/analyze`, {
         method: "POST",

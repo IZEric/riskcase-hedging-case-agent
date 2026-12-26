@@ -199,7 +199,7 @@ def dim_score(scores: dict[str, float | None], betas: dict[str, float]) -> float
 RED_LINES = {"c1_low": 0.01, "c2_low": 0.02, "c1_high": 1.50, "c2_high": 3.00}
 
 
-def red_line_status(yearly: list[dict]) -> str:
+def red_line_status(yearly: list[dict], red_lines: dict | None = None) -> str:
     """红线判定，返回 "hit" / "clear" / "unknown"。
 
     条目结构：{year, c1, c2, zero_disclosed, source_type}，逐年判定，跨年汇总。
@@ -228,7 +228,12 @@ def red_line_status(yearly: list[dict]) -> str:
     4. 有 unknown 贡献且未触线 → unknown；全部年度可算且四线未触 → clear。
 
     边界：比较前 round(v, 4)，严格不等式（恰好 1%/2%/150%/300% 归 clear 侧）。
+
+    v13（情景预设）：red_lines 参数为经营情景参数包的四线值（框架 v2 预设
+    机制）——None 时用默认 RED_LINES（案例方客观历史判定仍用默认线）；
+    情景线值仅用于目标企业自报红线的情景化判定（judge_exposure）。
     """
+    lines = red_lines or RED_LINES
     if not yearly:
         return "unknown"
     # v6 分级（控制器 2026-12-03 裁定）：混合档 fail-closed 先于一切 hit
@@ -257,7 +262,7 @@ def red_line_status(yearly: list[dict]) -> str:
                 missing = True
                 continue
             r = round(v, 4)
-            if r < RED_LINES[lo_key] or r > RED_LINES[hi_key]:
+            if r < lines[lo_key] or r > lines[hi_key]:
                 touched = True
         if touched:
             return "hit"

@@ -174,9 +174,9 @@ def test_score_match_demo_path(store):
     # v11（2026-12-26）：案例库纯净化+扩至 15 家（5 家 WIND 真实财务序列补齐、
     # 天赐/中矿入库）→ d 极差再重估，总分 0.8980→0.9004（按实算留痕）
     # v12（2026-12-26 框架 v2）：C 维换血治理披露组（CG1-CG4）+ fixture 补
-    # CG 字段 → coverage 0.69→0.72（C 维四槽全可算），总分 0.9004→0.8751
+    # CG 字段 → coverage 0.69→0.72（C 维四槽全可算），总分 0.9004→0.8751→0.8842（v12b：D3 现金流 15 家 WIND 补齐）
     assert m["coverage"] == pytest.approx(0.72, abs=0.01)
-    assert m["total_score"] == pytest.approx(0.8751, abs=1e-3)
+    assert m["total_score"] == pytest.approx(0.8842, abs=1e-3)
     assert m["red_line_status"] == "hit"                    # 裕能 C1 0.4%（金标准红线保留）
     assert m["action"] == "反面教材，进 case_records 首位"
     assert set(m["indicator_values"]) >= {"CG1", "CG2", "CG3", "CG4"}

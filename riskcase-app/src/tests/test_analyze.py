@@ -241,8 +241,8 @@ def test_run_analysis_form_run_restores_task5_trio(store):
     # 警告 5 家（万润/龙蟠/德方/天赐/丰元）；可参照 = 治理与结果双优 6 家
     # （与 split_matches 版同构——表单 CG 值经 target 组装走同一条评分链路）
     assert [e["company_id"] for e in r["not_referenceable"]] == \
-        ["301358.SZ", "300432.SZ", "688275.SH", "603906.SH", "300769.SZ",
-         "002709.SZ", "002805.SZ"]
+        ["301358.SZ", "300432.SZ", "688275.SH", "603906.SH", "002709.SZ",
+         "300769.SZ", "002805.SZ"]
     assert [e["company_id"] for e in r["referenceable"]] == \
         ["002074.SZ", "300919.SZ", "300207.SZ", "300014.SZ", "300750.SZ",
          "300037.SZ"]

@@ -71,6 +71,26 @@ def _fmt_list(title: str, entries: list, fmt_line) -> list[str]:
 _CN_NUM = "一二三四五六七八九十"
 
 
+def _scenario_lines(exp: dict) -> list[str]:
+    """情景预设行（v13）：所用参数包 + 锚点文案（数字直读 exposure/flow，零计算）。"""
+    sc = exp.get("scenario") or {}
+    if not sc:
+        return []
+    out = [f"- 经营情景：{sc.get('preset_name') or '正常经营'}"
+           f"｜参数包 {sc.get('preset_id') or 'system_v1_normal'}"
+           f"｜线值状态 {sc.get('preset_status') or '—'}"]
+    rls = sc.get("red_lines_applied") or {}
+    if rls:
+        out.append(f"- 本情景判定线：C1 < {_pct(rls.get('c1_low'))} 或 C2 < {_pct(rls.get('c2_low'))} "
+                   f"为低配；C1 > {_pct(rls.get('c1_high'))} 或 C2 > {_pct(rls.get('c2_high'))} 为超配"
+                   f"（评价重心：{sc.get('emphasis') or '—'}）")
+    sug = sc.get("suggest") or {}
+    if sug.get("note"):
+        out.append(f"- 系统建议：{sug['note']}"
+                   + (f"（当前选择：{sug['suggested']}，以用户选择为准）" if sug.get("suggested") else "（以用户选择为准）"))
+    return out
+
+
 def _sgn(v, unit: str) -> str:
     """数值带符号+单位：5.2 → '+5.2 亿元'，-5.2 → '-5.2 亿元'，None → '—'。"""
     return "—" if v is None else f"{v:+g} {unit}"
@@ -162,7 +182,8 @@ def _glossary_lines() -> list[str]:
 
 
 
-def _render_analyst(result: dict, risk_quant: dict | None = None) -> str:
+def _render_analyst(result: dict, risk_quant: dict | None = None,
+                    scenario_anchor: dict | None = None) -> str:
     exp = result.get("exposure") or {}
     out = [_LINE,
            f"RiskCase 套保风险分析报告｜{exp.get('company_name') or '?'}"
@@ -177,12 +198,19 @@ def _render_analyst(result: dict, risk_quant: dict | None = None) -> str:
         ("敞口判断", "",
          [f"- 方向：{exp.get('direction') or '?'}（{exp.get('direction_code') or '?'}）",
           f"- 覆盖率：C1={_pct(exp.get('c1'))}、C2={_pct(exp.get('c2'))}",
-          f"- 红线线值：{_red_line_values()}",
-          f"- 目标自身红线状态：{exp.get('red_line_status') or '未判定'}"]),
+          f"- 红线线值：{_red_line_values()}（案例方客观判定用默认线）",
+          f"- 目标自身红线状态：{exp.get('red_line_status') or '未判定'}"]
+         + _scenario_lines(exp)),
     ]
     q_lines = _quant_section(risk_quant)
     if q_lines:
         secs.append(("风险量化", "（确定性测算）", q_lines))
+    if scenario_anchor and scenario_anchor.get("wording"):
+        atype = scenario_anchor.get("anchor_type")
+        secs.append(("情景锚点", "（底线警示）" if atype == "floor" else "（标杆参照）",
+                     [scenario_anchor["wording"]
+                      + (f"  涉及企业：{'、'.join(str(c.get('company_name')) for c in (scenario_anchor.get('companies') or []))}"
+                         if scenario_anchor.get("companies") else "")]))
     secs += [
         ("可参照清单", "（正面参考 / 未定级，可参照其披露与操作）",
          _analyst_list(result.get("referenceable") or [])),
@@ -295,7 +323,25 @@ def _boss_quant_lines(q: dict | None) -> list[str]:
     return lines
 
 
-def _render_boss(result: dict, risk_quant: dict | None = None) -> str:
+def _boss_scenario_lines(exp: dict, scenario_anchor: dict | None) -> list[str]:
+    """情景白话段（boss）：参数包 + 锚点（数字直读，零计算）。"""
+    sc = exp.get("scenario") or {}
+    if not sc:
+        return []
+    lines = [f"【您的经营情景】",
+             f"  本次按“{sc.get('preset_name') or '正常经营'}”预设评价"
+             f"（参数包 {sc.get('preset_id')}，{sc.get('preset_status') or ''}）。"]
+    sug = sc.get("suggest") or {}
+    if sug.get("note"):
+        lines.append(f"  {sug['note']}。")
+    if scenario_anchor and scenario_anchor.get("wording"):
+        lines.append(f"  {scenario_anchor['wording']}")
+    lines.append("")
+    return lines
+
+
+def _render_boss(result: dict, risk_quant: dict | None = None,
+                 scenario_anchor: dict | None = None) -> str:
     exp = result.get("exposure") or {}
     name = exp.get("company_name") or "您的企业"
     ref = result.get("referenceable") or []
@@ -322,6 +368,7 @@ def _render_boss(result: dict, risk_quant: dict | None = None) -> str:
         out += ["【总体判断】", "案例库中暂无可比案例，无法给出参照建议。", ""]
 
     out += _boss_quant_lines(risk_quant)
+    out += _boss_scenario_lines(exp, scenario_anchor)
 
     out.append(f"【必须注意——不可参照的操作】（{len(not_ref)} 家）")
     if not_ref:
@@ -368,11 +415,12 @@ def _render_boss(result: dict, risk_quant: dict | None = None) -> str:
 
 
 def render_report(result: dict, audience: str = "analyst",
-                  risk_quant: dict | None = None) -> str:
-    """渲染报告；risk_quant 为 analysis_flow.build_risk_quant 产物（可缺省——
-    缺省时报告不含风险量化节，编号自动收缩，CLI 旧口径不变）。"""
+                  risk_quant: dict | None = None,
+                  scenario_anchor: dict | None = None) -> str:
+    """渲染报告；risk_quant / scenario_anchor 为 analysis_flow 产物（可缺省——
+    缺省时报告不含对应节，编号自动收缩，CLI 旧口径不变）。"""
     if audience == "boss":
-        return _render_boss(result, risk_quant)
+        return _render_boss(result, risk_quant, scenario_anchor)
     if audience == "analyst":
-        return _render_analyst(result, risk_quant)
+        return _render_analyst(result, risk_quant, scenario_anchor)
     raise ValueError(f"未知读者身份：{audience}（可选 {AUDIENCES}）")

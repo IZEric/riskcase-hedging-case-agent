@@ -50,9 +50,16 @@ def build_company_profile(exp: dict, store: dict) -> dict:
          "source": "WIND 年报序列" if fin_rows else "暂缺"},
         {"item": "毛利率", "value": _pct(latest_fin.get("gross_margin")) if latest_fin else "暂缺",
          "source": "WIND 年报序列" if fin_rows else "暂缺"},
-        {"item": "净利润", "value": None, "source": "暂缺（待 WIND 利润表补录）"},
+        {"item": "净利润", "value": (f"{latest_fin.get('net_profit_100m')} 亿元"
+                                     if latest_fin and latest_fin.get("net_profit_100m") is not None
+                                     else "暂缺（待 WIND 利润表补录）"),
+         "source": "WIND 年报序列" if (latest_fin and latest_fin.get("net_profit_100m") is not None) else "暂缺"},
         {"item": "资产负债率", "value": _pct(ind.get("D1_debt_ratio")), "source": "年报转录"},
-        {"item": "经营现金流净额", "value": "暂缺（待 WIND 现金流量表补录）", "source": "暂缺"},
+        {"item": "经营现金流/营收",
+         "value": (_pct(latest_fin.get("ocf_to_revenue"))
+                   if latest_fin and latest_fin.get("ocf_to_revenue") is not None
+                   else "暂缺（待 WIND 现金流量表补录）"),
+         "source": "WIND 年报序列（现金流量表）" if (latest_fin and latest_fin.get("ocf_to_revenue") is not None) else "暂缺"},
         {"item": "期末存货", "value": "暂缺（待年报附注转录）", "source": "暂缺"},
         {"item": "存货周转天数", "value": "暂缺（待年报附注转录）", "source": "暂缺"},
     ]
@@ -292,6 +299,67 @@ def build_risk_quant(exp: dict, data_dir: Path) -> dict:
             "notes": notes}
 
 
+def build_scenario_anchor(exp: dict, result: dict, store: dict) -> dict:
+    """情景锚点（v13 预设机制）：从案例库确定性推导"和谁比"。
+
+    悲观 → 底线锚：反面教材中最差者（红线 hit 且 C1 金标准最低 + 承诺最低），
+      文案回答"最差不能比案例库里的谁更差"；
+    乐观 → 标杆锚：可参照列最优者（总分最高 + 连续性最高），
+      文案回答"要比案例库里的谁做得更好"；
+    正常 → 现行分流不做额外锚点（band 分档已承载）。
+    全部值取自 result 分流与 c_governance/金标准现算，零 LLM。
+    """
+    scenario = (exp.get("scenario") or {}).get("business_scenario") or "normal"
+    if scenario == "normal":
+        return {"anchor_type": None, "wording": None, "companies": []}
+
+    def _gold_c1(entry) -> float | None:
+        mid = entry.get("match_id")
+        m = next((x for x in (result.get("matches") or []) if x.get("match_id") == mid), {})
+        return ((m.get("indicator_values") or {}).get("C1") or {}).get("case")
+
+    if scenario == "pessimistic":
+        pool = result.get("not_referenceable") or []
+        scored = [(e, _gold_c1(e)) for e in pool]
+        with_c1 = [(e, c) for e, c in scored if c is not None]
+        worst = min(with_c1, key=lambda x: x[1]) if with_c1 else None
+        companies = []
+        if worst:
+            e, c = worst
+            companies.append({"company_id": e.get("company_id"),
+                              "company_name": e.get("company_name"),
+                              "c1_gold": c, "reason": e.get("reason", "")})
+            wording = (f"下行期底线警示：本情景低配线收紧至 5%（C1）——覆盖率低于该线即触红线。"
+                       f"案例库下行期反面教材中最差者为{e.get('company_name')}（"
+                       f"C1={round(c * 100, 2):g}%，已用实际经营代价验证），"
+                       "您的套保覆盖最差不能做到比它更差；同时警惕分批滚动与保证金预案。")
+        else:
+            wording = "下行期底线警示：反面教材中暂无可现算 C1 的企业，底线锚点待数据补齐。"
+        return {"anchor_type": "floor", "wording": wording, "companies": companies}
+
+    # optimistic：标杆锚（可参照列总分最高者 + 其治理连续性）
+    pool = result.get("referenceable") or []
+    if not pool:
+        return {"anchor_type": "benchmark", "wording": "案例库中暂无可参照标杆，待数据补齐。",
+                "companies": []}
+    top = max(pool, key=lambda e: (e.get("total_score") or 0))
+    cg = (store.get("c_governance") or {}).get("companies") or {}
+    rec = cg.get(top.get("company_id") or "", {})
+    cg3 = (rec.get("cg3_continuity") or {}).get("score")
+    cg2 = (rec.get("cg2_commitment") or {}).get("ratio")
+    companies = [{"company_id": top.get("company_id"),
+                  "company_name": top.get("company_name"),
+                  "total_score": top.get("total_score"),
+                  "cg2": cg2, "cg3": cg3}]
+    cg2_txt = f"，授权承诺强度 {round(cg2 * 100, 1):g}%" if isinstance(cg2, (int, float)) else ""
+    wording = (f"上行期纪律提示：本情景超配线收紧至 100%（C1）——超出实际经营需要的"
+               f"持仓按投机敞口预警。案例库标杆为{top.get('company_name')}"
+               f"（相似度 {round((top.get('total_score') or 0) * 100):g}%{cg2_txt}，"
+               f"连续性 {round((cg3 or 0), 2):g}）——乐观期请以它为基准，做到不裸露、"
+               "不投机、不因行情好而放松纪律。")
+    return {"anchor_type": "benchmark", "wording": wording, "companies": companies}
+
+
 def build_bundle(exp: dict, flow: dict, result: dict, store: dict) -> dict:
     """CaseAnalysisBundle 核心结构（对齐基座冻结版 Schema 字段）。"""
     flow_json = json.dumps(flow, sort_keys=True, ensure_ascii=False)
@@ -343,4 +411,5 @@ def build_analysis_flow(result: dict, store: dict, data_dir: Path) -> dict:
         "risk_paths": paths,
         "risk_management_requirement": reqs,
         "risk_quant": build_risk_quant(exp, data_dir),
+        "scenario_anchor": build_scenario_anchor(exp, result, store),
     }
