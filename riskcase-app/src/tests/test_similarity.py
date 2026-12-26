@@ -156,7 +156,7 @@ def test_score_match_demo_path(store):
     # fixture 后实算 3.45/5.0 = 0.69（方案 > 计划锚点，仿 Task 3 的 0.75 修正先例）
     # v6 扩库后 coverage 不变：可算指标集合由两侧 null 形态决定，与 d 极差无关
     # v12（框架 v2）：fixture 补 CG 字段 + C 维换血四槽全可算 → 0.69→0.72
-    assert m["coverage"] == pytest.approx(0.72, abs=0.01)
+    assert m["coverage"] == pytest.approx(0.78, abs=0.01)
     # 原 0.7603 系 3 家库口径，扩库后按新极差实算修正（v6）：库扩至 8 家
     # （新增 5 条 DEMO_ASSUMPTION 档案，控制器裁定 2），数值型指标 d 改取
     # 扩库后极差（B1 0.36、B2 324.2477、C3 0.78、D1 0.3356、D2 0.1518、
@@ -174,9 +174,9 @@ def test_score_match_demo_path(store):
     # v11（2026-12-26）：案例库纯净化+扩至 15 家（5 家 WIND 真实财务序列补齐、
     # 天赐/中矿入库）→ d 极差再重估，总分 0.8980→0.9004（按实算留痕）
     # v12（2026-12-26 框架 v2）：C 维换血治理披露组（CG1-CG4）+ fixture 补
-    # CG 字段 → coverage 0.69→0.72（C 维四槽全可算），总分 0.9004→0.8751→0.8842（v12b：D3 现金流 15 家 WIND 补齐）
-    assert m["coverage"] == pytest.approx(0.72, abs=0.01)
-    assert m["total_score"] == pytest.approx(0.8842, abs=1e-3)
+    # CG 字段 → coverage 0.69→0.72（C 维四槽全可算），总分 0.9004→0.8751→0.8842（v12b：D3 现金流补齐）→0.8902（v12c：裕能 B3 混合转录，B3 配对可算）
+    assert m["coverage"] == pytest.approx(0.78, abs=0.01)
+    assert m["total_score"] == pytest.approx(0.8902, abs=1e-3)
     assert m["red_line_status"] == "hit"                    # 裕能 C1 0.4%（金标准红线保留）
     assert m["action"] == "反面教材，进 case_records 首位"
     assert set(m["indicator_values"]) >= {"CG1", "CG2", "CG3", "CG4"}

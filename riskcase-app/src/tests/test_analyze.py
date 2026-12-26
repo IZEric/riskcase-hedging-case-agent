@@ -215,7 +215,7 @@ def test_run_analysis_injects_market_e(store):
     # v1 锚点 0.49 系把 E 维当表单缺口，控制器 2026-12-03 裁定 1 修正）
     # v12（框架 v2）：fixture 补 CG 字段 + C 维换血四槽全可算 → 0.69→0.72；
     # 万润治理披露组全量可算 → 同为 0.72（不再 INSUFFICIENT——v2 设计目标兑现）
-    assert cov["M-300207-REF-301358-2025"] == pytest.approx(0.72, abs=0.01)
+    assert cov["M-300207-REF-301358-2025"] == pytest.approx(0.78, abs=0.01)
     assert cov["M-300207-REF-301358-2025"] >= 0.6
     assert cov["M-300207-REF-300769-2025"] >= 0.6
     assert cov["M-300207-REF-688275-2025"] == pytest.approx(0.72, abs=0.01)
