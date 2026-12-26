@@ -192,6 +192,12 @@ def build_risk_quant(exp: dict, data_dir: Path) -> dict:
     b2 = ind.get("B2")
     cost_total = exp.get("target", {}).get("cost_total_100m")
 
+    # 净敞口折算：按年末覆盖率 C1 线性对称折算（套保覆盖部分的影响被对冲）。
+    # C1 > 1（超配）时 net_ratio 为负 → 净影响反号，即超配部分的投机敞口；
+    # C1 未知 → 不折算（净列置 None，不猜）。
+    c1 = exp.get("c1")
+    net_ratio = None if c1 is None else round(1.0 - float(c1), 6)
+
     # ---- 行情统计（与 B1 无关，先算；B1 缺失时也可披露波动率）----
     mh_path = data_dir / "market_history.json"
     mh: dict = {}
@@ -232,7 +238,7 @@ def build_risk_quant(exp: dict, data_dir: Path) -> dict:
     if b1 is None or cost_total in (None, 0) or not b2:
         return {"available": False, "price_meta": price_meta,
                 "lc_vol_annual": round(vol_ann, 4) if vol_ann else None,
-                "annual_changes": annual_changes,
+                "annual_changes": annual_changes, "net_ratio": net_ratio,
                 "note": "碳酸锂成本占比（B1）或营业成本/收入未填报，"
                         "敏感性测算不可算——如实缺口，不插补。"}
 
@@ -241,9 +247,17 @@ def build_risk_quant(exp: dict, data_dir: Path) -> dict:
 
     def impact(chg: float) -> dict:
         cost_impact = lithium_cost_yi * chg                  # 成本端影响（亿元）
-        gm_pp = cost_impact / revenue_yi * 100 if revenue_yi else None  # 毛利率影响（pp）
+        # 毛利率影响为 Δ 口径（与成本反向）：涨价 → 毛利率下降（负）、跌价 → 改善（正）
+        gm_pp = -cost_impact / revenue_yi * 100 if revenue_yi else None
+        if net_ratio is None:
+            net_cost = net_gm = None
+        else:
+            net_cost = net_ratio * cost_impact
+            net_gm = -net_cost / revenue_yi * 100 if revenue_yi else None
         return {"cost_impact_yi": round(cost_impact, 2),
-                "gm_impact_pp": round(gm_pp, 2) if gm_pp is not None else None}
+                "gm_impact_pp": round(gm_pp, 2) if gm_pp is not None else None,
+                "net_cost_impact_yi": round(net_cost, 2) if net_cost is not None else None,
+                "net_gm_impact_pp": round(net_gm, 2) if net_gm is not None else None}
 
     sensitivity = []
     for pct in (0.50, 0.30, 0.10, -0.10, -0.30, -0.50):
@@ -260,12 +274,17 @@ def build_risk_quant(exp: dict, data_dir: Path) -> dict:
         row.update(impact(a["chg"]))
         scenarios.append(row)
 
-    notes = ["静态口径：以填报期营业成本与收入为基数线性测算，不含套保头寸对冲后的净损益；"
-             "实际净影响 = 未套保部分 × 本表影响"]
+    notes = ["静态口径：以填报期营业成本与收入为基数线性测算；毛利率影响为 Δ 口径"
+             "（与成本反向：涨价压缩毛利率记负、跌价改善记正）；净列为按年末覆盖率 C1 "
+             "线性对称折算后的套保剩余敞口（未计基差、保证金与期权非线性）"]
     if any(a["partial"] for a in annual_changes):
         notes.append("2023 年序列自 2023-07-21 起（LC 主力连续可得起点），当年涨跌幅以此为基")
+    if net_ratio is not None and net_ratio < 0:
+        notes.append(f"年末覆盖率 C1 超配（1 - C1 = {round(net_ratio * 100, 2):g}% < 0）："
+                     "净列反号即超配部分的投机敞口——价格上行时期货盈利盖过成本上升，"
+                     "价格下行时期货亏损放大净损失")
     return {"available": True, "price_meta": price_meta,
-            "b1": b1, "revenue_yi": revenue_yi,
+            "b1": b1, "revenue_yi": revenue_yi, "net_ratio": net_ratio,
             "lithium_cost_yi": round(lithium_cost_yi, 2),
             "lc_vol_annual": round(vol_ann, 4) if vol_ann else None,
             "annual_changes": annual_changes,

@@ -55,3 +55,66 @@ def test_unknown_audience_raises():
     import pytest
     with pytest.raises(ValueError):
         render_report(RESULT, "boss2")
+
+
+# ---------------------------------------------------------------------------
+# 风险量化节（2026-12-23）：数字直读 risk_quant，报告层零计算
+# ---------------------------------------------------------------------------
+
+RQ = {
+    "available": True,
+    "price_meta": {"days": 595, "source": "Wind Alice"},
+    "b1": 0.65, "revenue_yi": 100.0, "lithium_cost_yi": 52.0,
+    "lc_vol_annual": 0.3393, "net_ratio": 0.9938,
+    "sensitivity": [
+        {"price_change": 0.3, "label": "+30%", "cost_impact_yi": 15.6,
+         "gm_impact_pp": -15.6, "net_cost_impact_yi": 15.5, "net_gm_impact_pp": -15.5},
+        {"price_change": -0.3, "label": "-30%", "cost_impact_yi": -15.6,
+         "gm_impact_pp": 15.6, "net_cost_impact_yi": -15.5, "net_gm_impact_pp": 15.5}],
+    "scenario_replay": [
+        {"year": "2025", "price_change": 0.559, "label": "+55.9%",
+         "window": "2025-01-02→2025-12-31", "cost_impact_yi": 29.09,
+         "gm_impact_pp": -29.09, "net_cost_impact_yi": 28.91, "net_gm_impact_pp": -28.91}],
+    "notes": ["静态口径：以填报期营业成本与收入为基数线性测算"],
+}
+
+
+def test_analyst_quant_section_and_renumber():
+    out = render_report(RESULT, "analyst", risk_quant=RQ)
+    assert "【二、风险量化】（确定性测算）" in out
+    assert "33.9%" in out and "+30%" in out and "29.09" in out
+    assert "套保剩余裸露 99.38%" in out
+    # 编号收缩正确：量化节插入后清单节顺延
+    assert "【三、可参照清单】" in out and "【七、缺口声明】" in out
+
+
+def test_analyst_without_quant_keeps_legacy_numbering():
+    out = render_report(RESULT, "analyst")
+    assert "风险量化" not in out
+    assert "【二、可参照清单】" in out and "【六、缺口声明】" in out
+
+
+def test_analyst_quant_unavailable_shows_gap():
+    rq = {"available": False, "note": "碳酸锂成本占比（B1）未填报",
+          "lc_vol_annual": 0.3393, "price_meta": {"days": 595, "source": "Wind Alice"}}
+    out = render_report(RESULT, "analyst", risk_quant=rq)
+    assert "敏感性测算不可算" in out and "33.9%" in out
+
+
+def test_boss_quant_plain_language():
+    out = render_report(RESULT, "boss", risk_quant=RQ)
+    assert "价格波动对您的影响" in out
+    assert "被压缩 15.6 个百分点" in out   # 涨价行：压缩值取绝对值（不许出现"-15.6"）
+    assert "改善 15.6 个百分点" in out     # 跌价行：改善值取绝对值
+    assert "55.9%" in out               # 历史情景数字（单百分号，label 复用）
+    assert "%%" not in out
+    assert "0.62%" in out               # 套保覆盖白话（1 - 0.9938）
+    assert "未被对冲" in out
+    # boss 版纪律：指标代码与线值串不得出现
+    assert "C1=" not in out and "band=" not in out
+
+
+def test_boss_quant_unavailable_honest():
+    rq = {"available": False, "note": "x"}
+    out = render_report(RESULT, "boss", risk_quant=rq)
+    assert "无法为您测算" in out

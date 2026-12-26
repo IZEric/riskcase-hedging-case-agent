@@ -177,8 +177,10 @@ def analyze_endpoint(req: AnalyzeRequest,
             "scatter": company_view.scatter_from_result(result, _STATE["store"]),
             "analysis_flow": flow,
             "bundle": analysis_flow.build_bundle(result["exposure"], flow, result, _STATE["store"]),
-            "report_analyst": report.render_report(result, "analyst"),
-            "report_boss": report.render_report(result, "boss")}
+            "report_analyst": report.render_report(result, "analyst",
+                                                   risk_quant=flow.get("risk_quant")),
+            "report_boss": report.render_report(result, "boss",
+                                                risk_quant=flow.get("risk_quant"))}
 
 
 @app.get("/api/companies")

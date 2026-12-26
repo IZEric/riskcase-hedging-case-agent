@@ -7,6 +7,10 @@ render_report(result, audience) 是唯一出口：
   （C1=0.004 → "每 100 元原料成本只覆盖 0.4 元"）——数字与判定
   与专业版同源（同一 run_analysis 结果），仅表述分层。
 
+2026-12-23 起支持可选 risk_quant（analysis_flow.build_risk_quant 产物）：
+传入时双版各插入"风险量化"节，数字全部直读该确定性产出，本模块零计算；
+缺省时无此节、analyst 版编号自动收缩（CLI 旧口径不变）。
+
 两版都不做任何计算：红线线值直读 similarity.RED_LINES 常量，
 反面教材的原因明细取自 analyze._reason 的确定性拼接串（正则提取
 百分比数字后换算人话，不解析 LLM 文本）。
@@ -64,15 +68,61 @@ def _fmt_list(title: str, entries: list, fmt_line) -> list[str]:
     return out
 
 
+_CN_NUM = "一二三四五六七八九十"
+
+
+def _sgn(v, unit: str) -> str:
+    """数值带符号+单位：5.2 → '+5.2 亿元'，-5.2 → '-5.2 亿元'，None → '—'。"""
+    return "—" if v is None else f"{v:+g} {unit}"
+
+
+def _pp(v) -> str:
+    """百分点带符号：15.6 → '+15.6pp'，None → '—'。"""
+    return "—" if v is None else f"{v:+g}pp"
+
+
+def _quant_section(q: dict | None) -> list[str]:
+    """风险量化节（analyst）：数字全部直读 risk_quant（确定性产出），此处零计算。"""
+    if not q:
+        return []
+    meta = q.get("price_meta") or {}
+    vol = q.get("lc_vol_annual")
+    vol_line = (f"- LC 年化波动率：{vol * 100:.1f}%（近 {meta.get('days', '?')} 个交易日，"
+                f"来源 {meta.get('source') or '—'}）" if vol is not None else None)
+    if not q.get("available"):
+        out = [f"- 敏感性测算不可算：{(q.get('note') or '数据缺口').strip()}"]
+        if vol_line:
+            out.append(vol_line)
+        return out
+    out = [vol_line] if vol_line else []
+    base = (f"- 测算基数：碳酸锂年采购成本 {q.get('lithium_cost_yi')} 亿元｜"
+            f"营业总收入 {q.get('revenue_yi')} 亿元")
+    nr = q.get("net_ratio")
+    if nr is not None:
+        base += f"｜套保剩余裸露 {round(nr * 100, 2):g}%（1 - 年末覆盖率 C1 线性折算）"
+    out.append(base)
+    out.append("- 价格敏感性（涨跌幅｜成本影响｜毛利率影响｜套保后净毛利率影响）：")
+    out += [f"    {r.get('label')}｜{_sgn(r.get('cost_impact_yi'), '亿元')}｜"
+            f"{_pp(r.get('gm_impact_pp'))}｜{_pp(r.get('net_gm_impact_pp'))}"
+            for r in (q.get("sensitivity") or [])]
+    out.append("- 历史情景重放（年度涨跌幅 → 同口径影响）：")
+    out += [f"    {r.get('year')} 年（{r.get('label')}，{r.get('window')}）｜"
+            f"成本 {_sgn(r.get('cost_impact_yi'), '亿元')}｜"
+            f"毛利率 {_pp(r.get('gm_impact_pp'))}｜净 {_pp(r.get('net_gm_impact_pp'))}"
+            for r in (q.get("scenario_replay") or [])]
+    out += [f"- 口径：{n}" for n in (q.get("notes") or [])]
+    return out
+
+
 # ---------------------------------------------------------------------------
 # 专业版（analyst）——与原 cli._print_analysis 逐字等效
 # ---------------------------------------------------------------------------
 
-def _analyst_list(title: str, entries: list) -> list[str]:
-    out = [f"\n{title}（{len(entries)} 家）"]
+def _analyst_list(entries: list) -> list[str]:
+    """清单节正文（不带节头；节头由 _render_analyst 统一编号拼接）。"""
     if not entries:
-        out.append("  （无）")
-        return out
+        return ["  （无）"]
+    out = []
     for i, e in enumerate(entries, 1):
         insufficient = "｜INSUFFICIENT_DATA" if e.get("insufficient") else ""
         out.append(f"  {i}. {e.get('company_name') or '?'}（{e.get('company_id') or '?'}）"
@@ -112,7 +162,7 @@ def _glossary_lines() -> list[str]:
 
 
 
-def _render_analyst(result: dict) -> str:
+def _render_analyst(result: dict, risk_quant: dict | None = None) -> str:
     exp = result.get("exposure") or {}
     out = [_LINE,
            f"RiskCase 套保风险分析报告｜{exp.get('company_name') or '?'}"
@@ -120,23 +170,34 @@ def _render_analyst(result: dict) -> str:
            f"基准日 {exp.get('as_of') or '?'}｜商品 {exp.get('commodity') or '?'}"
            f"｜案例库匹配 {len(result.get('matches') or [])} 家"
            "｜分数与分流均为确定性代码产出，LLM 仅解释",
-           _LINE,
-           "【一、敞口判断】",
-           f"- 方向：{exp.get('direction') or '?'}（{exp.get('direction_code') or '?'}）",
-           f"- 覆盖率：C1={_pct(exp.get('c1'))}、C2={_pct(exp.get('c2'))}",
-           f"- 红线线值：{_red_line_values()}",
-           f"- 目标自身红线状态：{exp.get('red_line_status') or '未判定'}"]
-    out += _analyst_list("【二、可参照清单】（正面参考 / 未定级，可参照其披露与操作）",
-                         result.get("referenceable") or [])
-    out += _analyst_list("【三、不可参照清单】（反面教材警示：以下操作触红线，不可参照）",
-                         result.get("not_referenceable") or [])
-    out += _analyst_list("【四、行业背景备查】（相似度或数据不足，不构成可参照案例）",
-                         result.get("background") or [])
-    out += [f"\n【五、分析建议】", _THIN,
-            (result.get("advice") or "").strip() or "暂无数据"]
+           _LINE]
+    # 节集合（标题, 行内缀, 正文行）——编号按实际节序生成；
+    # risk_quant 缺席时整体少一节、编号自动收缩（CLI 兼容）。
+    secs: list[tuple[str, str, list[str]]] = [
+        ("敞口判断", "",
+         [f"- 方向：{exp.get('direction') or '?'}（{exp.get('direction_code') or '?'}）",
+          f"- 覆盖率：C1={_pct(exp.get('c1'))}、C2={_pct(exp.get('c2'))}",
+          f"- 红线线值：{_red_line_values()}",
+          f"- 目标自身红线状态：{exp.get('red_line_status') or '未判定'}"]),
+    ]
+    q_lines = _quant_section(risk_quant)
+    if q_lines:
+        secs.append(("风险量化", "（确定性测算）", q_lines))
+    secs += [
+        ("可参照清单", "（正面参考 / 未定级，可参照其披露与操作）",
+         _analyst_list(result.get("referenceable") or [])),
+        ("不可参照清单", "（反面教材警示：以下操作触红线，不可参照）",
+         _analyst_list(result.get("not_referenceable") or [])),
+        ("行业背景备查", "（相似度或数据不足，不构成可参照案例）",
+         _analyst_list(result.get("background") or [])),
+        ("分析建议", "", [_THIN, (result.get("advice") or "").strip() or "暂无数据"]),
+    ]
     gaps = result.get("data_gaps") or []
-    out.append(f"\n【六、缺口声明】（{len(gaps)} 条）")
-    out += [f"- {g}" for g in gaps] or ["- （无缺口）"]
+    secs.append(("缺口声明", f"（{len(gaps)} 条）",
+                 [f"- {g}" for g in gaps] or ["- （无缺口）"]))
+    for i, (title, suffix, lines) in enumerate(secs):
+        out.append(("" if i == 0 else "\n") + f"【{_CN_NUM[i]}、{title}】{suffix}")
+        out += lines
     return "\n".join(out)
 
 
@@ -191,7 +252,50 @@ def _boss_entry(e: dict, kind: str) -> str:
     return f"- {name}（与您风险相似度 {pct_sim}）：可比程度不足，仅作行业背景了解。"
 
 
-def _render_boss(result: dict) -> str:
+def _boss_quant_lines(q: dict | None) -> list[str]:
+    """价格影响白话段（boss）：数字全部直读 risk_quant（确定性产出），零计算。"""
+    if not q:
+        return []
+    if not q.get("available"):
+        return ["【价格波动对您的影响】",
+                "  成本结构数据不足，暂时无法为您测算价格涨跌对利润的具体影响。", ""]
+    sens = {r.get("label"): r for r in (q.get("sensitivity") or [])}
+    up, down = sens.get("+30%"), sens.get("-30%")
+    lines = ["【价格波动对您的影响】"]
+    if up:
+        lines.append(f"  - 若碳酸锂价格上涨 30%：您一年采购成本约多花 "
+                     f"{abs(up.get('cost_impact_yi') or 0):g} 亿元，"
+                     f"毛利率约被压缩 {abs(up.get('gm_impact_pp') or 0):g} 个百分点。")
+    if down:
+        lines.append(f"  - 若价格下跌 30%：采购成本约省 "
+                     f"{abs(down.get('cost_impact_yi') or 0):g} 亿元，"
+                     f"毛利率约改善 {abs(down.get('gm_impact_pp') or 0):g} 个百分点"
+                     f"（套保仓位会有对应亏损，实际净影响见专业版）。")
+    scen = max((q.get("scenario_replay") or []),
+               key=lambda r: abs(r.get("price_change") or 0), default=None)
+    if scen:
+        chg = scen.get("price_change") or 0
+        direction, word = ("上涨", "多花") if chg > 0 else ("下跌", "省下")
+        year_note = "下半年起算" if str(scen.get("window", "")).startswith(
+            f"{scen.get('year')}-07") else "全年"
+        label = str(scen.get("label") or "").lstrip("+").rstrip("%")
+        lines.append(f"  - 这不是假设：仅 {scen.get('year')} 年{year_note}碳酸锂就"
+                     f"{direction}约 {label}%，按您今天的成本结构"
+                     f"相当于成本{word} {abs(scen.get('cost_impact_yi') or 0):g} 亿元。")
+    nr = q.get("net_ratio")
+    if nr is not None and nr >= 0:
+        lines.append(f"  - 按您目前约 {round((1 - nr) * 100, 2):g}% 的套保覆盖折算，"
+                     f"以上影响仍有约 {round(nr * 100, 1):g}% 未被对冲。")
+    elif nr is not None:
+        lines.append(f"  - 您的套保规模超出实际经营需要（覆盖 {round((1 - nr) * 100, 2):g}% 为负值）"
+                     "——超配部分属于投机敞口：价格上行时获利，下行时亏损放大。")
+    else:
+        lines.append("  - 您的套保覆盖情况未知（名义金额未披露），无法折算对冲后的净影响。")
+    lines.append("")
+    return lines
+
+
+def _render_boss(result: dict, risk_quant: dict | None = None) -> str:
     exp = result.get("exposure") or {}
     name = exp.get("company_name") or "您的企业"
     ref = result.get("referenceable") or []
@@ -216,6 +320,8 @@ def _render_boss(result: dict) -> str:
                 f"以下按“能不能参照它的做法”分三类说明。", ""]
     else:
         out += ["【总体判断】", "案例库中暂无可比案例，无法给出参照建议。", ""]
+
+    out += _boss_quant_lines(risk_quant)
 
     out.append(f"【必须注意——不可参照的操作】（{len(not_ref)} 家）")
     if not_ref:
@@ -261,9 +367,12 @@ def _render_boss(result: dict) -> str:
     return "\n".join(out)
 
 
-def render_report(result: dict, audience: str = "analyst") -> str:
+def render_report(result: dict, audience: str = "analyst",
+                  risk_quant: dict | None = None) -> str:
+    """渲染报告；risk_quant 为 analysis_flow.build_risk_quant 产物（可缺省——
+    缺省时报告不含风险量化节，编号自动收缩，CLI 旧口径不变）。"""
     if audience == "boss":
-        return _render_boss(result)
+        return _render_boss(result, risk_quant)
     if audience == "analyst":
-        return _render_analyst(result)
+        return _render_analyst(result, risk_quant)
     raise ValueError(f"未知读者身份：{audience}（可选 {AUDIENCES}）")

@@ -63,9 +63,12 @@ type RiskQuant = {
   price_meta?: { instrument?: string; indicator?: string; source?: string; days?: number };
   b1?: number; revenue_yi?: number; lithium_cost_yi?: number;
   lc_vol_annual?: number | null;
-  sensitivity?: { price_change: number; label: string; cost_impact_yi: number; gm_impact_pp: number | null }[];
+  net_ratio?: number | null;
+  sensitivity?: { price_change: number; label: string; cost_impact_yi: number; gm_impact_pp: number | null;
+                  net_cost_impact_yi?: number | null; net_gm_impact_pp?: number | null }[];
   scenario_replay?: { year: string; price_change: number; label: string; window: string;
-                      cost_impact_yi: number; gm_impact_pp: number | null }[];
+                      cost_impact_yi: number; gm_impact_pp: number | null;
+                      net_cost_impact_yi?: number | null; net_gm_impact_pp?: number | null }[];
   annual_changes?: { year: string; chg: number; partial: boolean }[];
   note?: string;
   notes?: string[];
@@ -445,6 +448,9 @@ export default function AnalyzePage() {
               const q = f.risk_quant;
               const impCls = (v: number) =>
                 v > 0 ? "text-red-600" : v < 0 ? "text-emerald-600" : "text-slate-500";
+              // 毛利率 Δ 列反向：负=压缩=红、正=改善=绿
+              const impClsGm = (v: number) =>
+                v < 0 ? "text-red-600" : v > 0 ? "text-emerald-600" : "text-slate-500";
               return (
                 <div className="mt-6 rounded-xl border border-ink/10 bg-white p-6 shadow-[0_1px_2px_rgba(11,27,43,0.05)]">
                   <div className="flex items-center gap-2.5">
@@ -465,7 +471,7 @@ export default function AnalyzePage() {
                     </div>
                   ) : (
                     <>
-                      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <div className="rounded-lg bg-paper/80 p-4">
                           <div className="text-xs font-medium text-brass">LC 年化波动率</div>
                           <div className="mt-1 text-xl font-semibold tabular-nums text-slate-900">
@@ -483,6 +489,19 @@ export default function AnalyzePage() {
                           <div className="mt-1 text-xl font-semibold tabular-nums text-slate-900">收入 {q.revenue_yi} 亿元</div>
                           <div className="mt-0.5 text-xs text-slate-500">毛利率影响（pp）= 成本影响 ÷ 营业总收入</div>
                         </div>
+                        <div className="rounded-lg bg-paper/80 p-4">
+                          <div className="text-xs font-medium text-brass">套保剩余裸露</div>
+                          <div className="mt-1 text-xl font-semibold tabular-nums text-slate-900">
+                            {q.net_ratio == null ? "未知"
+                              : q.net_ratio >= 0 ? `${(q.net_ratio * 100).toFixed(1)}%`
+                              : `超配 ${(Math.abs(q.net_ratio) * 100).toFixed(1)}%`}
+                          </div>
+                          <div className="mt-0.5 text-xs text-slate-500">
+                            {q.net_ratio == null ? "覆盖率不可算，净列不折算"
+                              : q.net_ratio >= 0 ? "1 - 年末覆盖率 C1 线性折算"
+                              : "超出部分为投机敞口（净列反号）"}
+                          </div>
+                        </div>
                       </div>
                       <div className="mt-5">
                         <div className="text-sm font-semibold text-slate-900">价格敏感性表</div>
@@ -493,6 +512,7 @@ export default function AnalyzePage() {
                                 <th className="px-4 py-2.5 font-medium">碳酸锂价格变动</th>
                                 <th className="px-4 py-2.5 font-medium">营业成本影响</th>
                                 <th className="px-4 py-2.5 font-medium">毛利率影响</th>
+                                <th className="px-4 py-2.5 font-medium">套保后净毛利率影响</th>
                               </tr>
                             </thead>
                             <tbody className="tabular-nums">
@@ -502,8 +522,11 @@ export default function AnalyzePage() {
                                   <td className={`px-4 py-2.5 ${impCls(r.cost_impact_yi)}`}>
                                     {r.cost_impact_yi > 0 ? "+" : ""}{r.cost_impact_yi} 亿元
                                   </td>
-                                  <td className={`px-4 py-2.5 ${impCls(r.gm_impact_pp ?? 0)}`}>
+                                  <td className={`px-4 py-2.5 ${impClsGm(r.gm_impact_pp ?? 0)}`}>
                                     {r.gm_impact_pp == null ? "—" : `${r.gm_impact_pp > 0 ? "+" : ""}${r.gm_impact_pp} pp`}
+                                  </td>
+                                  <td className={`px-4 py-2.5 ${impClsGm(r.net_gm_impact_pp ?? 0)}`}>
+                                    {r.net_gm_impact_pp == null ? "—" : `${r.net_gm_impact_pp > 0 ? "+" : ""}${r.net_gm_impact_pp} pp`}
                                   </td>
                                 </tr>
                               ))}
@@ -521,6 +544,7 @@ export default function AnalyzePage() {
                                 <th className="px-4 py-2.5 font-medium">年度涨跌幅</th>
                                 <th className="px-4 py-2.5 font-medium">营业成本影响</th>
                                 <th className="px-4 py-2.5 font-medium">毛利率影响</th>
+                                <th className="px-4 py-2.5 font-medium">套保后净毛利率影响</th>
                               </tr>
                             </thead>
                             <tbody className="tabular-nums">
@@ -534,8 +558,11 @@ export default function AnalyzePage() {
                                   <td className={`px-4 py-2.5 ${impCls(r.cost_impact_yi)}`}>
                                     {r.cost_impact_yi > 0 ? "+" : ""}{r.cost_impact_yi} 亿元
                                   </td>
-                                  <td className={`px-4 py-2.5 ${impCls(r.gm_impact_pp ?? 0)}`}>
+                                  <td className={`px-4 py-2.5 ${impClsGm(r.gm_impact_pp ?? 0)}`}>
                                     {r.gm_impact_pp == null ? "—" : `${r.gm_impact_pp > 0 ? "+" : ""}${r.gm_impact_pp} pp`}
+                                  </td>
+                                  <td className={`px-4 py-2.5 ${impClsGm(r.net_gm_impact_pp ?? 0)}`}>
+                                    {r.net_gm_impact_pp == null ? "—" : `${r.net_gm_impact_pp > 0 ? "+" : ""}${r.net_gm_impact_pp} pp`}
                                   </td>
                                 </tr>
                               ))}
