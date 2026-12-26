@@ -21,7 +21,8 @@ def _store(case_id, cg1=1.0, cg2=0.30, cg3_n=5, cg4=("期货", "期权"), cg5=0.
         "cg3_continuity": {"n_years": cg3_n, "score": min(cg3_n / 3, 1.0)},
         "cg4_instruments": {"instruments": list(cg4)},
         "cg5_result": {"score": cg5},
-    }}}, "deriv_notes": [], "companies": []}
+    }}}, "deriv_notes": [], "companies": [],
+           "financials": [{"company_id": case_id, "year": 2025, "cost_total_100m": 1.0}]}
     if deriv_c1 is not None or zero:
         store["deriv_notes"].append({"company_id": case_id, "year": 2025,
                                      "notional_end_100m": deriv_c1,
@@ -42,7 +43,7 @@ def test_institutional_steady():
     p = infer_strategy("A.SZ", company, store)
     assert p["strategy_label"] == "制度化稳健型"
     assert p["good_or_bad"] == "好同学"
-    assert "说到做到" in p["why"]
+    assert "熨平" in p["why"] or "制度化执行" in p["why"]
     assert any("连续 5 年" in x for x in p["practices"])
 
 
@@ -52,7 +53,7 @@ def test_paper_commitment():
     p = infer_strategy("B.SZ", company, store)
     assert p["strategy_label"] == "纸面承诺型"
     assert p["good_or_bad"] == "坏同学"
-    assert "说到没做到" in p["why"]
+    assert "授权与执行脱节" in p["why"]
 
 
 def test_zero_position():
@@ -60,7 +61,7 @@ def test_zero_position():
     store, company = _store("C.SZ", deriv_c1=0, zero=True)
     p = infer_strategy("C.SZ", company, store)
     assert p["strategy_label"] == "零建仓型"
-    assert "从未建仓" in p["why"]
+    assert "从未建仓" in p["why"] or "零持仓" in p["why"]
 
 
 def test_over_hedge():
@@ -68,7 +69,7 @@ def test_over_hedge():
     store, company = _store("D.SZ", deriv_c1=2.0, cg5=0.7)
     p = infer_strategy("D.SZ", company, store)
     assert p["strategy_label"] == "高配投机型"
-    assert "投机敞口" in p["why"]
+    assert "套保仓位放大亏损" in p["why"]
 
 
 def test_low_under_exposed():
