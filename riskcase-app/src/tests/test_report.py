@@ -31,9 +31,9 @@ RESULT = {
 
 def test_analyst_keeps_codes_and_verdicts():
     out = render_report(RESULT, "analyst")
-    assert "INPUT_COST" in out
+    assert "成本端（买入套保）" in out                # 方向代码中文化（v14）
     assert "反面教材" in out
-    assert "C1=0.004" in out
+    assert "年末覆盖率" in out                  # 覆盖率表述中文化
     assert "缺口" in out
 
 

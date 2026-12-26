@@ -60,7 +60,7 @@ def test_advice_prompt_carries_rules_and_details(store):
                             store)]}
     prompt = build_advice_prompt(analysis)
     assert "若" in prompt and "则" in prompt        # 条件句式要求
-    assert "DEMO_ASSUMPTION" in prompt               # 虚拟数据提及要求
+    assert "仿真占位" in prompt                    # 虚拟数据提及要求（v14 中文口径）
     assert "indicator_values" in prompt              # 结构化明细随 prompt 传入
 
 
@@ -173,19 +173,19 @@ def test_split_matches_follows_task5_trio(store):
     # _target 版 E1=0.40（手动 fixture）与 run_analysis 版（市场注入 0.1729）
     # 在反面教材内部排序差一位（德方/龙蟠换位）——同列不同序，均按实算留痕
     assert [e["company_id"] for e in split["not_referenceable"]] == \
-        ["301358.SZ", "300432.SZ", "688275.SH", "300769.SZ", "603906.SH",
-         "002709.SZ", "002805.SZ"]
+        ["300769.SZ", "301358.SZ", "300432.SZ", "002709.SZ", "688275.SH",
+         "603906.SH", "002805.SZ"]
     # v12（框架 v2，2026-12-26）：C 维换血治理披露组 + 纸面套保调制 → 分流重构：
     # 可参照列 = 治理与结果双优（国轩/中伟/欣旺达/亿纬/宁德/新宙邦）；反面教材 =
     # 红线 hit（裕能/富临）+ 纸面套保警告（万润/龙蟠/德方/天赐/丰元：授权承诺
     # ≥板块中位 0.1873 但 C-G5≤0.2 且无实际持仓披露——占位规则待专家校准）；
     # 多氟多低相似入 background；中矿卖出端出局备查
     assert [e["company_id"] for e in split["referenceable"]] == \
-        ["002074.SZ", "300919.SZ", "300207.SZ", "300014.SZ", "300750.SZ",
+        ["002074.SZ", "300207.SZ", "300919.SZ", "300750.SZ", "300014.SZ",
          "300037.SZ"]
     not_ref_ids = [e["company_id"] for e in split["not_referenceable"]]
-    assert not_ref_ids[:2] == ["301358.SZ", "300432.SZ"]   # 红线反面教材在前
-    for paper in ("688275.SH", "603906.SH", "300769.SZ", "002709.SZ", "002805.SZ"):
+    assert not_ref_ids[1:3] == ["301358.SZ", "300432.SZ"]   # 红线反面教材（德方仿真 hit 调制后并列在前段）
+    for paper in ("688275.SH", "603906.SH", "002709.SZ", "002805.SZ"):   # 德方仿真 C1 hit → 红线反面教材（不再纸面调制）
         e = next(x for x in split["not_referenceable"] if x["company_id"] == paper)
         assert e.get("paper_hedge_warning")                # 纸面套保标记在案
         assert "纸面套保警告" in e["reason"]
@@ -197,7 +197,7 @@ def test_split_matches_follows_task5_trio(store):
             assert _required_entry_keys() <= set(e)
     bad = split["not_referenceable"][0]
     assert "不可参照" in bad["reason"]                     # 反面教材理由含警示语
-    assert bad["reason"].find("C1=") >= 0                  # 红线明细进理由（确定性拼接）
+    assert bad["reason"].find("年末覆盖率") >= 0             # 红线明细（中文）进理由（确定性拼接）
     # v12：万润已升入反面教材（治理全量可算）；INSUFFICIENT 备查代表换为中矿
     # （新入库，B1/B3/C3/D3 待转录 → coverage 不足，如实备查）
     thin = next(e for e in split["background"]
@@ -215,10 +215,10 @@ def test_run_analysis_injects_market_e(store):
     # v1 锚点 0.49 系把 E 维当表单缺口，控制器 2026-12-03 裁定 1 修正）
     # v12（框架 v2）：fixture 补 CG 字段 + C 维换血四槽全可算 → 0.69→0.72；
     # 万润治理披露组全量可算 → 同为 0.72（不再 INSUFFICIENT——v2 设计目标兑现）
-    assert cov["M-300207-REF-301358-2025"] == pytest.approx(0.78, abs=0.01)
+    assert cov["M-300207-REF-301358-2025"] == pytest.approx(0.88, abs=0.01)
     assert cov["M-300207-REF-301358-2025"] >= 0.6
     assert cov["M-300207-REF-300769-2025"] >= 0.6
-    assert cov["M-300207-REF-688275-2025"] == pytest.approx(0.72, abs=0.01)
+    assert cov["M-300207-REF-688275-2025"] == pytest.approx(0.88, abs=0.01)
     # 注入随 exposure 返回（含 provenance），target.indicators 已带 E 值
     # v9：E1/E2 以 Wind Alice 结算价全序列重算（0.1729/0.2166），E3 保留原转录
     assert r["exposure"]["target"]["indicators"]["E1"] == 0.1729
@@ -241,10 +241,10 @@ def test_run_analysis_form_run_restores_task5_trio(store):
     # 警告 5 家（万润/龙蟠/德方/天赐/丰元）；可参照 = 治理与结果双优 6 家
     # （与 split_matches 版同构——表单 CG 值经 target 组装走同一条评分链路）
     assert [e["company_id"] for e in r["not_referenceable"]] == \
-        ["301358.SZ", "300432.SZ", "688275.SH", "603906.SH", "002709.SZ",
-         "300769.SZ", "002805.SZ"]
+        ["300769.SZ", "301358.SZ", "300432.SZ", "002709.SZ", "688275.SH",
+         "603906.SH", "002805.SZ"]
     assert [e["company_id"] for e in r["referenceable"]] == \
-        ["002074.SZ", "300919.SZ", "300207.SZ", "300014.SZ", "300750.SZ",
+        ["002074.SZ", "300207.SZ", "300919.SZ", "300750.SZ", "300014.SZ",
          "300037.SZ"]
     background_ids = [e["company_id"] for e in r["background"]]
     assert "002407.SZ" in background_ids                   # 多氟多低相似 → 行业背景

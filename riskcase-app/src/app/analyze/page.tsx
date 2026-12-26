@@ -39,6 +39,8 @@ const FIELDS: FieldDef[] = [
   { name: "hedge_instruments", label: "套保工具（逗号分隔：期货,期权,掉期,远期）", type: "text", group: "套保情况" },
   { name: "business_scenario", label: "经营情景（决定判定线值，系统会给出建议）", type: "select",
     options: ["经营悲观", "经营正常", "经营乐观"], group: "基本信息" },
+  { name: "hedging_started", label: "套保业务状态（未开展只需填基本信息即可分析）", type: "select",
+    options: ["已开展", "未开展"], group: "基本信息" },
   { name: "debt_ratio", label: "资产负债率（0-1）", type: "number", group: "财务韧性" },
   { name: "gross_margin", label: "毛利率（0-1）", type: "number", group: "财务韧性" },
   { name: "ocf_to_revenue", label: "经营现金流/营收（0-1）", type: "number", group: "财务韧性" },
@@ -59,7 +61,7 @@ type AnalysisFlow = {
   };
   risk_paths: { path_id: string; order: number; severity: string; name: string;
                 description: string; transmission: string; support: string; allowed_wording: string }[];
-  risk_management_requirement: { requirement: string; priority: string; basis: string }[];
+  risk_management_requirement: { requirement: string; priority: string; basis: string; addresses_path?: string }[];
   risk_quant?: RiskQuant;
 };
 
@@ -263,8 +265,15 @@ export default function AnalyzePage() {
       {/* 用户上传自己企业的 PDF（年报/公告等）——仅本页可传，案例库上传为管理员专属 */}
       <div className="mt-6 rounded-lg border border-slate-200 bg-white p-6">
         <div className="text-sm font-medium text-slate-900">上传企业资料（PDF）</div>
-        <p className="mt-1 text-xs text-slate-500">
-          年报、套保公告等——文本将作为用户上传资料进入当次分析，并标注来源出处。
+        <p className="mt-1 text-xs text-slate-500">建议上传以下资料（可多选，均用于本次分析并标注来源出处）：</p>
+        <ul className="mt-1.5 list-inside list-decimal space-y-0.5 text-xs leading-relaxed text-slate-500">
+          <li>最近两个年度的年度报告——用于营业成本构成、衍生品投资情况表、主要客户与供应商</li>
+          <li>套期保值业务管理制度（如有）或其董事会/股东大会审议公告</li>
+          <li>年度套期保值业务额度授权公告（即"不超过 XX 亿元"的授权公告）</li>
+          <li>投资者关系活动记录表（如有，用于采购模式与套保策略佐证）</li>
+        </ul>
+        <p className="mt-1.5 text-xs text-slate-400">
+          说明：上传资料视为已核实的企业自报数据；与左侧表单填写不一致时，以资料为准并在报告中注明。
         </p>
         <div className="mt-3 flex items-center gap-3">
           <input
@@ -446,6 +455,9 @@ export default function AnalyzePage() {
                     <div>
                       <div className="text-sm font-medium text-slate-900">{q.requirement}</div>
                       <div className="mt-0.5 text-xs text-slate-500">依据：{q.basis}</div>
+                      {q.addresses_path && (
+                        <div className="mt-0.5 text-xs text-slate-400">针对传导路径：{q.addresses_path}</div>
+                      )}
                     </div>
                   </div>
                 ))}

@@ -173,6 +173,8 @@ def analyze_endpoint(req: AnalyzeRequest,
         raise HTTPException(500, str(exc)) from exc
     flow = analysis_flow.build_analysis_flow(result, _STATE["store"],
                                              PROJECT_ROOT / "data")
+    # v14 D：策略画像层注入 result（报告渲染与前端同源）
+    result["strategy_learning"] = flow.get("strategy_learning")
     return {**result,
             "scatter": company_view.scatter_from_result(result, _STATE["store"]),
             "analysis_flow": flow,

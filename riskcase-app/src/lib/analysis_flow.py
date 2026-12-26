@@ -73,22 +73,47 @@ def build_company_profile(exp: dict, store: dict) -> dict:
             ev = c.get("effect_verification")
             break
 
-    conclusion_parts = [f"敞口方向 {exp.get('direction_code')}，"
-                        f"年末覆盖率 C1={_pct(exp.get('c1'))}、"
-                        f"换手覆盖率 C2={_pct(exp.get('c2'))}"]
+    # v14 C1：规模分位 + 利润缓冲（画像风险承受力——老师问题 1 的改进）
+    rev_all = sorted((r.get("revenue_100m") or 0) for r in fin_rows if r.get("revenue_100m"))
+    my_rev = (latest_fin.get("revenue_100m") or 0) if latest_fin else 0
+    rank = (sum(1 for x in rev_all if x < my_rev) + 1) if my_rev else None
+    scale_note = ("营收规模待补" if not rank else
+                  f"营收规模在案例库中排第 {rank} 位（共 {len(rev_all)} 家）"
+                  + ("——规模靠前，风险缓冲厚" if rank <= 5
+                     else "——规模靠后，同等价格波动的杀伤力相对更大"))
+    buffer_note = None
+    b1_now = ind.get("B1")
+    gm_now = latest_fin.get("gross_margin") if latest_fin else None
+    if b1_now and gm_now is not None:
+        shock_pp = round(b1_now * 0.30 * 100, 1)   # 价格涨 30% 的毛利率冲击预览
+        buffer_note = (f"利润缓冲：碳酸锂涨价 30% 将压缩毛利率约 {shock_pp} 个百分点"
+                       f"（当前毛利率 {_pct(gm_now)}）"
+                       + ("——缓冲较薄，价格风险是生存问题" if gm_now * 100 < shock_pp * 2
+                          else "——尚有一定缓冲"))
+
+    conclusion_parts = [f"敞口方向 {exp.get('direction')}（"
+                        f"{'成本端（买入套保）' if exp.get('direction_code') == 'INPUT_COST' else '销售端（卖出套保）'}），"
+                        f"年末覆盖率 {_pct(exp.get('c1'))}、"
+                        f"年内动用覆盖率 {_pct(exp.get('c2'))}"]
     rl = exp.get("red_line_status")
     if rl == "hit_low":
-        conclusion_parts.append("覆盖率低于低配线（红线 hit）：套保力度不足，利润对碳酸锂价格裸露")
+        conclusion_parts.append("覆盖率低于低配线（红线触发）：套保力度不足，利润对碳酸锂价格裸露")
     elif rl == "hit_high":
-        conclusion_parts.append("覆盖率超超配线（红线 hit）：存在超配投机嫌疑，需自查")
+        conclusion_parts.append("覆盖率超超配线（红线触发）：存在超配投机嫌疑，需自查")
     elif rl == "unknown":
         conclusion_parts.append("覆盖率无法现算（名义金额未披露），红线状态未知")
     else:
         conclusion_parts.append("覆盖率处于带内")
     if ev and ev.get("classification") == "VOLATILE_UNVERIFIED":
-        conclusion_parts.append("历史毛利率波动剧烈，套保有效性存疑（效果验证 VOLATILE）")
+        conclusion_parts.append("历史毛利率波动剧烈，套保有效性存疑（效果验证：波动）")
     elif ev and ev.get("classification") == "STABLE_EFFECTIVE":
         conclusion_parts.append("历史毛利率波动平稳，利润稳定性有支撑")
+    conclusion_parts.append(scale_note)
+    if buffer_note:
+        conclusion_parts.append(buffer_note)
+    if exp.get("hedging_started") == "未开展":
+        conclusion_parts.append("企业尚未开展套保业务——覆盖率按 0 计（明确未建仓），"
+                                "红线触发属完全裸露警示，建议按\"从零建立套保体系\"路线推进")
 
     return {
         "identity": {"company_name": exp.get("company_name"),
@@ -103,6 +128,7 @@ def build_company_profile(exp: dict, store: dict) -> dict:
                       "hedging_status": {"c1": exp.get("c1"), "c2": exp.get("c2"),
                                           "red_line_status": rl}},
         "financial": financial,
+        "risk_bearing": {"scale_note": scale_note, "buffer_note": buffer_note},
         "conclusion": "；".join(conclusion_parts) + "。",
     }
 
@@ -161,28 +187,54 @@ def build_risk_paths(exp: dict, effect: dict | None) -> list[dict]:
 
 
 def build_requirements(exp: dict, effect: dict | None) -> list[dict]:
-    """风险管理需求：由红线状态 + 行情分位确定性推导，优先级排序。"""
+    """风险管理需求：由红线状态 + 行情分位确定性推导，优先级排序。
+
+    v14 E：未开展套保 → "从零建立套保体系"四步路线（每步标注针对路径），
+    替代常规需求——新企业用户只填基本信息即可获得可操作的建设路线。
+    """
     c1 = exp.get("c1")
     rl = exp.get("red_line_status")
     e1 = (exp.get("target", {}).get("indicators", {}).get("E1") or 0)
     reqs = []
+    if exp.get("hedging_started") == "未开展":
+        reqs.extend([
+            {"requirement": "第一步：建立套保业务制度与组织（董事会审议、管理办法、"
+                            "授权层级与止损规则）",
+             "priority": "高", "addresses_path": "全部路径（制度是所有路径的管理前提）",
+             "basis": "企业尚未开展套保——覆盖率按 0 计，红线触发属完全裸露警示"},
+            {"requirement": "第二步：测算敞口规模并确定套保额度（按碳酸锂成本占比与"
+                            "年采购量确定覆盖目标，参考同行业带内区间）",
+             "priority": "高", "addresses_path": "上行成本挤压路径 + 下行存货跌价路径",
+             "basis": f"本企业碳酸锂成本占比见画像与量化，参考案例库授权承诺强度中位"},
+            {"requirement": "第三步：选择工具组合（先期货后期权，逐步引入掉期/远期），"
+                            "选定交易所与品种后分批建仓",
+             "priority": "中", "addresses_path": "上行成本挤压路径",
+             "basis": "参考案例库可参照企业的工具组合披露"},
+            {"requirement": "第四步：建立套保有效性前瞻与回顾双重测试（IFRS 9 口径）"
+                            "与基差/保证金监控",
+             "priority": "中", "addresses_path": "基差波动路径",
+             "basis": "效果验证维度（毛利率波动对照）"},
+        ])
+        return reqs
     if rl == "hit_low":
         reqs.append({"requirement": "建立或提升碳酸锂套保覆盖",
-                     "priority": "高",
-                     "basis": f"年末覆盖率 C1={_pct(c1)} 低于 1% 低配线（红线 hit）"})
+                     "priority": "高", "addresses_path": "上行成本挤压路径 + 下行存货跌价路径",
+                     "basis": f"年末覆盖率 {_pct(c1)}，低于低配线（红线触发）"})
         if e1 >= 0.6:
             reqs.append({"requirement": "当前价格分位偏高，避免追高建仓",
-                         "priority": "中",
-                         "basis": f"E1 价格分位 {round(e1 * 100):g}%，建议分批实施"})
+                         "priority": "中", "addresses_path": "上行成本挤压路径",
+                         "basis": f"价格分位 {round(e1 * 100):g}%，建议分批实施"})
     elif rl == "hit_high":
         reqs.append({"requirement": "评估超配部分的投机风险敞口",
-                     "priority": "高",
-                     "basis": f"年末覆盖率 C1={_pct(c1)} 超过 150% 超配线（红线 hit）"})
+                     "priority": "高", "addresses_path": "纪律评价（超配反号敞口）",
+                     "basis": f"年末覆盖率 {_pct(c1)}，超过超配线（红线触发）"})
     else:
         reqs.append({"requirement": "维持现有套保覆盖，持续监控基差与保证金",
-                     "priority": "中", "basis": "覆盖率处于带内"})
+                     "priority": "中", "addresses_path": "基差波动路径",
+                     "basis": "覆盖率处于带内"})
     reqs.append({"requirement": "建立套保有效性前瞻与回顾双重测试（IFRS 9 口径）",
-                 "priority": "中", "basis": "效果验证维度（毛利率波动对照）"})
+                 "priority": "中", "addresses_path": "全部路径（有效性闭环）",
+                 "basis": "效果验证维度（毛利率波动对照）"})
     return reqs
 
 
@@ -268,7 +320,10 @@ def build_risk_quant(exp: dict, data_dir: Path) -> dict:
 
     sensitivity = []
     for pct in (0.50, 0.30, 0.10, -0.10, -0.30, -0.50):
-        row = {"price_change": pct, "label": f"{'+' if pct > 0 else ''}{round(pct * 100):g}%"}
+        row = {"price_change": pct, "label": f"{'+' if pct > 0 else ''}{round(pct * 100):g}%",
+               "addresses_path": ("上行成本挤压路径（RP-01）" if pct > 0
+                                   else "下行存货跌价路径（RP-02）"),
+               "method": "线性敏感性分析"}
         row.update(impact(pct))
         sensitivity.append(row)
 
@@ -277,7 +332,10 @@ def build_risk_quant(exp: dict, data_dir: Path) -> dict:
         row = {"year": a["year"], "price_change": round(a["chg"], 4),
                "label": (f"{'+' if a['chg'] > 0 else ''}{round(a['chg'] * 100, 1):g}%"),
                "window": f"{a['from'][:4]}-{a['from'][4:6]}-{a['from'][6:]}"
-                         f"→{a['to'][:4]}-{a['to'][4:6]}-{a['to'][6:]}"}
+                         f"→{a['to'][:4]}-{a['to'][4:6]}-{a['to'][6:]}",
+               "addresses_path": ("上行成本挤压路径（RP-01）" if a["chg"] > 0
+                                   else "下行存货跌价路径（RP-02）"),
+               "method": "历史情景重放"}
         row.update(impact(a["chg"]))
         scenarios.append(row)
 
@@ -406,10 +464,32 @@ def build_analysis_flow(result: dict, store: dict, data_dir: Path) -> dict:
             break
     paths = build_risk_paths(exp, effect)
     reqs = build_requirements(exp, effect)
+    from src.lib.hedge_strategy import build_learning_advice
     return {
         "company_profile": build_company_profile(exp, store),
         "risk_paths": paths,
         "risk_management_requirement": reqs,
         "risk_quant": build_risk_quant(exp, data_dir),
         "scenario_anchor": build_scenario_anchor(exp, result, store),
+        "strategy_learning": build_learning_advice(exp, result, store),
+        # v14 C3：分析逻辑总览（老师问题 1/2/3 的显式闭环说明）
+        "logic_chain": {
+            "steps": [
+                {"layer": "企业画像", "question": "这家企业是谁、承受力如何？",
+                 "answer": "身份与业务结构 + 财务实力（营收规模分位、利润缓冲）+ 套保现状，"
+                           "全部确定性转录/实算——回答\"同样的价格波动对它伤害多大\""},
+                {"layer": "风险传导路径", "question": "风险通过什么机制伤害它？",
+                 "answer": "三条路径：上行成本挤压（严重度由覆盖率状态推导）→ 下行存货跌价"
+                           "（参照库内反面教材）→ 基差波动（套保有效性环境）"},
+                {"layer": "风险管理需求", "question": "针对每条路径该做什么？",
+                 "answer": "每条需求显式标注所针对的传导路径，优先级由路径严重度与"
+                           "红线状态推导；未开展套保企业输出四步建设路线"},
+                {"layer": "风险量化", "question": "敞口到底有多大？",
+                 "answer": "四个确定性方法测度敞口：线性敏感性分析（±10/30/50%）、"
+                           "历史情景重放（真实年度涨跌幅折算）、覆盖率折算（套保后剩余裸露）、"
+                           "波动率分析（市场环境）——每行标注对应的传导路径与测算方法"},
+            ],
+            "chain_note": "四层由确定性代码串联：画像判定承受力 → 路径判定暴露机制 → "
+                          "需求按路径生成 → 量化按路径测度，环环对应、可审计复算。",
+        },
     }

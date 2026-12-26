@@ -78,12 +78,12 @@ def test_analyze_prints_exposure_lists_and_gaps(monkeypatch, capsys):
     rc = cli.main(["analyze", str(_DEMO_FORM)])
     out = capsys.readouterr().out
     assert rc == 0
-    assert "INPUT_COST" in out
+    assert "成本端（买入套保）" in out             # 方向代码中文化（v14）
     assert "反面教材" in out or "正面参考" in out
     assert "缺口" in out
     # 控制器裁定 1：可参照含 band/分数/理由；不可参照含反面教材理由——
     # C1 数值与红线线值
-    assert "band" in out and "总分" in out and "理由" in out
+    assert "相似度分档" in out and "综合评分" in out and "理由" in out   # v14 中文化
     assert "反面教材" in out
     assert "C1=" in out
     assert "红线线值" in out

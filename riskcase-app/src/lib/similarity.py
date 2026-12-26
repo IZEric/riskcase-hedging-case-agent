@@ -285,10 +285,10 @@ def adoption_action(band: str, red_line: str) -> str:
     if band == "低相似":
         return "行业背景参考"
     if red_line == "hit":
-        return "反面教材，进 case_records 首位"
+        return "反面教材，列入案例记录首位"
     if red_line == "clear":
-        return "正面参考，进 case_records"
-    return "进 case_records，transfer_boundary 注明质量未定级"
+        return "正面参考，列入案例记录"
+    return "列入案例记录，参照边界注明质量未定级"
 
 
 # ---------------------------------------------------------------------------
@@ -338,7 +338,7 @@ _ALL_CODES = ("A3", "A4", "B1", "B2", "B3", "CG1", "CG2", "CG3", "CG4",
 
 # 出局动作（方案 §4.7 处理列：只留 case_match_results 备查，不出现在输出包）。
 # adoption_matrix 只覆盖高/中/低相似；出局在分档层承接，不进采纳矩阵。
-ACTION_OUT = "出局，仅留 case_match_results 备查"
+ACTION_OUT = "相似度过低或门槛不符，仅作内部备查"
 
 
 def _get_indicator(indicators, code: str):

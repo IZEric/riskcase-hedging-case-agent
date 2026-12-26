@@ -53,9 +53,17 @@ def _num(v) -> str:
     return "未披露" if v is None else str(round(float(v), 4))
 
 
+def _rl_cn(rl) -> str:
+    """红线枚举 → 中文（触发/未触发/未定）。"""
+    return {"hit": "触发", "clear": "未触发", "unknown": "未定"}.get(rl, "未定")
+
+
+_DIRECTION_CN = {"INPUT_COST": "成本端（买入套保）", "OUTPUT_REVENUE": "销售端（卖出套保）"}
+
+
 def _red_line_values() -> str:
-    return (f"C1<{_pct(RED_LINES['c1_low'])} 或 C2<{_pct(RED_LINES['c2_low'])} 为低配；"
-            f"C1>{_pct(RED_LINES['c1_high'])} 或 C2>{_pct(RED_LINES['c2_high'])} 为超配")
+    return (f"年末覆盖率低于 {_pct(RED_LINES['c1_low'])} 或年内动用覆盖率低于 {_pct(RED_LINES['c2_low'])} 为低配；"
+            f"年末覆盖率高于 {_pct(RED_LINES['c1_high'])} 或年内动用覆盖率高于 {_pct(RED_LINES['c2_high'])} 为超配")
 
 
 def _fmt_list(title: str, entries: list, fmt_line) -> list[str]:
@@ -144,10 +152,10 @@ def _analyst_list(entries: list) -> list[str]:
         return ["  （无）"]
     out = []
     for i, e in enumerate(entries, 1):
-        insufficient = "｜INSUFFICIENT_DATA" if e.get("insufficient") else ""
+        insufficient = "｜数据覆盖不足，仅备查" if e.get("insufficient") else ""
         out.append(f"  {i}. {e.get('company_name') or '?'}（{e.get('company_id') or '?'}）"
-                   f"｜band={e.get('band')}｜总分={_num(e.get('total_score'))}"
-                   f"｜红线={e.get('red_line_status')}{insufficient}")
+                   f"｜相似度分档：{e.get('band')}｜综合评分：{_num(e.get('total_score'))}"
+                   f"｜红线：{_rl_cn(e.get('red_line_status'))}{insufficient}")
         out.append(f"     理由：{e.get('reason') or '（无）'}")
     return out
 
@@ -196,8 +204,8 @@ def _render_analyst(result: dict, risk_quant: dict | None = None,
     # risk_quant 缺席时整体少一节、编号自动收缩（CLI 兼容）。
     secs: list[tuple[str, str, list[str]]] = [
         ("敞口判断", "",
-         [f"- 方向：{exp.get('direction') or '?'}（{exp.get('direction_code') or '?'}）",
-          f"- 覆盖率：C1={_pct(exp.get('c1'))}、C2={_pct(exp.get('c2'))}",
+         [f"- 敞口方向：{exp.get('direction') or '?'}——{_DIRECTION_CN.get(exp.get('direction_code') or '', '未判定')}",
+          f"- 覆盖率：年末覆盖率 {_pct(exp.get('c1'))}、年内动用覆盖率 {_pct(exp.get('c2'))}",
           f"- 红线线值：{_red_line_values()}（案例方客观判定用默认线）",
           f"- 目标自身红线状态：{exp.get('red_line_status') or '未判定'}"]
          + _scenario_lines(exp)),
@@ -205,6 +213,15 @@ def _render_analyst(result: dict, risk_quant: dict | None = None,
     q_lines = _quant_section(risk_quant)
     if q_lines:
         secs.append(("风险量化", "（确定性测算）", q_lines))
+    learning = result.get("strategy_learning") or (
+        scenario_anchor.get("strategy_learning") if scenario_anchor else None)
+    if learning and learning.get("advice"):
+        learn_lines = []
+        for a in learning["advice"]:
+            learn_lines.append(f"- {a['role']}——{a.get('company') or ''}"
+                               f"（{a.get('label') or ''}）")
+            learn_lines.append(f"  {a.get('wording')}")
+        secs.append(("套保策略学习", "（向谁学、学怎样的结构、避免什么）", learn_lines))
     if scenario_anchor and scenario_anchor.get("wording"):
         atype = scenario_anchor.get("anchor_type")
         secs.append(("情景锚点", "（底线警示）" if atype == "floor" else "（标杆参照）",
@@ -223,6 +240,20 @@ def _render_analyst(result: dict, risk_quant: dict | None = None,
     gaps = result.get("data_gaps") or []
     secs.append(("缺口声明", f"（{len(gaps)} 条）",
                  [f"- {g}" for g in gaps] or ["- （无缺口）"]))
+    ds = result.get("data_statement") or {}
+    if ds:
+        real = ds.get("real") or {}
+        sim = ds.get("simulated") or {}
+        ds_lines = [f"- 真实数据：WIND 年报财务序列 {real.get('financial_series', 0)} 家｜"
+                    f"真实附注覆盖 {real.get('deriv_notes_real_rows', 0)} 行｜"
+                    f"公告转录条目 {real.get('transcription_real_entries', 0)} 条"]
+        by_name = sim.get("fields_by_name") or {}
+        fields_txt = "、".join(f"{k} {v} 家" for k, v in sorted(by_name.items())) or "无"
+        ds_lines += [f"- 仿真占位（逻辑优先演示口径）：覆盖率仿真 {sim.get('c1_c2_companies', 0)} 家"
+                     f"（{sim.get('deriv_notes_demo_rows', 0)} 行）｜存货仿真 {sim.get('inventory_rows', 0)} 行｜"
+                     f"字段仿真：{fields_txt}"]
+        ds_lines.append(f"- 口径声明：{ds.get('declaration', '')}")
+        secs.append(("数据说明", "（真实与仿真分类列明）", ds_lines))
     for i, (title, suffix, lines) in enumerate(secs):
         out.append(("" if i == 0 else "\n") + f"【{_CN_NUM[i]}、{title}】{suffix}")
         out += lines
@@ -239,7 +270,9 @@ def _hit_plain(reason: str) -> str:
     reason 由 analyze._reason 确定性拼接（含 C1=0.004 低于低配线 等字样），
     此处只做子串与数字提取，不解析任何 LLM 文本。
     """
-    m = re.search(r"C1=([0-9.]+)", reason)
+    m = re.search(r"年末覆盖率 ([0-9.]+)%", reason)
+    if not m:
+        m = re.search(r"C1=([0-9.]+)", reason)
     if m:
         pct_num = round(float(m.group(1)) * 100, 2)
         if pct_num == 0:
