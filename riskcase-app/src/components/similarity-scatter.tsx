@@ -130,102 +130,7 @@ function BandAll({ cases, onHover, hover }: {
   );
 }
 
-/** 热力图：Top5 + Bottom5 十家企业 × 关键指标（按列归一着色）。 */
-export function SimilarityHeatmap({ rows }: { rows: ScatterDot[] }) {
-  const router = useRouter();
-  const [hover, setHover] = useState<string | null>(null);
-  const COLS: { key: keyof ScatterDot; label: string; text?: boolean }[] = [
-    { key: "score", label: "相似度" },
-    { key: "cg1", label: "C-G1 制度" },
-    { key: "cg2", label: "C-G2 承诺" },
-    { key: "cg3", label: "C-G3 连续" },
-    { key: "cg4", label: "C-G4 工具" },
-    { key: "c1", label: "C1 金标准" },
-    { key: "a3", label: "A3 价格传导" },
-    { key: "a4", label: "A4 商品依赖", text: true },
-    { key: "d1", label: "D1 负债率" },
-    { key: "d2", label: "D2 毛利率" },
-    { key: "d3", label: "D3 现金流比" },
-    { key: "e1", label: "E1 价格分位" },
-    { key: "e2", label: "E2 波动分位" },
-    { key: "e3", label: "E3 基差率" },
-  ];
-  const cellColor = (key: keyof ScatterDot, v: number | null) => {
-    if (v == null) return "transparent";
-    const vs = rows.map((r) => r[key] as number | null).filter((x): x is number => x != null);
-    const min = Math.min(...vs), max = Math.max(...vs);
-    const t = max > min ? (v - min) / (max - min) : 0.5;
-    return `rgba(14,116,144,${0.08 + 0.55 * t})`;
-  };
-  const cellDeep = (key: keyof ScatterDot, v: number | null) => {
-    if (v == null) return false;
-    const vs = rows.map((r) => r[key] as number | null).filter((x): x is number => x != null);
-    const min = Math.min(...vs), max = Math.max(...vs);
-    const t = max > min ? (v - min) / (max - min) : 0.5;
-    return t > 0.55;
-  };
-  const sorted = [...rows].sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
-
-  return (
-    <div>
-      <p className="mb-1.5 text-[10px] text-slate-400">
-        颜色越深 = 该列数值越大（列内比较）；"—" = 该指标数据缺口（如实呈现，不插补）。
-      </p>
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-      <table className="w-full border-collapse text-xs">
-        <thead>
-          <tr className="bg-slate-50">
-            <th className="sticky left-0 z-10 bg-slate-50 px-3 py-2 text-left font-medium text-slate-500">
-              企业（相似度排序）
-            </th>
-            {COLS.map((c) => (
-              <th key={c.key} className="px-2.5 py-2 text-center font-medium text-slate-500">{c.label}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {sorted.map((r) => (
-            <tr key={r.company_id}
-                className={`cursor-pointer border-t border-slate-100 transition-colors
-                            ${hover === r.company_id ? "bg-cyan-50/70" : "hover:bg-slate-50"}`}
-                onMouseEnter={() => setHover(r.company_id)}
-                onMouseLeave={() => setHover(null)}
-                onClick={() => router.push(`/company/${encodeURIComponent(r.company_id)}`)}>
-              <td className="sticky left-0 z-10 bg-white px-3 py-2">
-                <span className="mr-1.5 inline-block h-2 w-2 rounded-full"
-                      style={{ background: COLORS[r.adoption] ?? "#94a3b8" }} />
-                <span className="font-medium text-slate-800">{r.company_name}</span>
-              </td>
-              {COLS.map((c) => {
-                const v = r[c.key] as number | string | null;
-                if (c.text) {
-                  return (
-                    <td key={c.key} className="px-2.5 py-2 text-center text-slate-700">
-                      {v == null ? "—" : String(v)}
-                    </td>
-                  );
-                }
-                const vn = v as number | null;
-                const deep = cellDeep(c.key, vn);
-                return (
-                  <td key={c.key}
-                      className="px-2.5 py-2 text-center font-medium tabular-nums"
-                      style={{ background: cellColor(c.key, vn),
-                               color: deep ? "#f0fdfa" : "#0f172a" }}>
-                    {vn == null ? "—" : `${Math.round(vn * 100 * 100) / 100}%`}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      </div>
-    </div>
-  );
-}
-
-/** 主组件：点阵图（全部企业分布）+ 十家热力图 + 排序卡（Top5/Bottom5）。 */
+/** 主组件：点阵图（全部企业分布）+ 排序卡（Top5/Bottom5）。 */
 export default function SimilarityScatter({ dots }: { dots: ScatterDot[] }) {
   const router = useRouter();
   const [hover, setHover] = useState<string | null>(null);
@@ -240,15 +145,6 @@ export default function SimilarityScatter({ dots }: { dots: ScatterDot[] }) {
     <div>
       {/* ── 点阵图：全部案例企业分布 ───────────────────────────── */}
       <BandAll cases={cases} onHover={setHover} hover={hover} />
-
-      {/* ── 热力图（点阵图下方 / 报告上方） ─────────────────────── */}
-      <h3 className="mt-5 text-sm font-semibold text-slate-900">
-        十家企业指标热力图（相似度最高 / 最低各 5 家）
-      </h3>
-      <p className="mb-2 mt-0.5 text-xs text-slate-500">
-        颜色深浅 = 该列内的相对大小（按列归一）；点击任意行进入企业档案页。带（仿真）标注的覆盖率为演示替代值。
-      </p>
-      <SimilarityHeatmap rows={selected} />
 
       {/* ── 排序卡：Top5 + Bottom5 ─────────────────────────────── */}
       <h3 className="mt-5 text-sm font-semibold text-slate-900">相似度排序卡（最高 5 家 + 最低 5 家）</h3>
