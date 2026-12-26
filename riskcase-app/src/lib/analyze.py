@@ -92,6 +92,12 @@ class CompanyForm(BaseModel):
     futures_ratio: float | None
     hedge_years_disclosed: int | None
     hedge_years_required: int = 3
+    # 框架 v2 新增（设计文档 §7）：套保治理披露组目标侧字段。
+    # authorized 为公告现成数字（股东大会授权额度），填报负担低于翻附注找持仓；
+    # 三字段均可缺（None → 对应 CG 指标 None，coverage 如实降级，不插补）。
+    authorized_notional_100m: float | None = None   # 股东大会批准的商品衍生品授权额度（亿元，合约价值口径）
+    hedge_system_disclosed: Literal["无", "仅提及", "齐备"] | None = None
+    hedge_instruments: str | None = None            # 逗号分隔：期货,期权,掉期,远期
     debt_ratio: float
     gross_margin: float
     ocf_to_revenue: float
@@ -117,6 +123,20 @@ def _year_of(value) -> int | None:
     """期间值 → 年份整数（取前 4 位数字）；取不到 → None。"""
     s = str(value) if value is not None else ""
     return int(s[:4]) if len(s) >= 4 and s[:4].isdigit() else None
+
+
+# 框架 v2：制度披露表述 → C-G1 分级（设计文档 §2：无 0 / 仅提及 0.5 / 齐备 1）
+_SYSTEM_LEVEL = {"无": 0.0, "仅提及": 0.5, "齐备": 1.0}
+
+
+def _instruments_score(raw: str | None) -> float | None:
+    """工具清单字符串 → C-G4 得分 n/4（期货/期权/掉期/远期）；空 → None。"""
+    if not raw:
+        return None
+    known = {"期货", "期权", "掉期", "远期"}
+    items = {s.strip() for s in str(raw).replace("，", ",").split(",") if s.strip()}
+    hit = items & known
+    return round(len(hit) / 4, 4) if hit else None
 
 
 def _ratio(numerator, denominator):
@@ -170,6 +190,10 @@ def judge_exposure(form: CompanyForm) -> dict:
             "D1": form.debt_ratio,
             "D2": form.gross_margin,
             "D3": form.ocf_to_revenue,
+            # 框架 v2 C 维治理披露组目标侧值（缺失 → None，不插补）
+            "CG1": _SYSTEM_LEVEL.get(form.hedge_system_disclosed),
+            "CG2": _ratio(form.authorized_notional_100m, form.cost_total_100m),
+            "CG4": _instruments_score(form.hedge_instruments),
             "E1": None,   # E 维预置 None（v2 裁定 1）：由 run_analysis 从
             "E2": None,   # market_reference 注入市场共享行情值，不插补、
             "E3": None,   # 缺参考才降级并记缺口
@@ -256,6 +280,15 @@ def _reason(m: dict) -> str:
     return head
 
 
+def _paper_hedge_flags_safe(store: dict) -> dict:
+    """纸面套保标志（similarity._paper_hedge_flags 包装：store 无治理表时静默空）。"""
+    try:
+        from src.lib.similarity import _paper_hedge_flags
+        return _paper_hedge_flags(store)
+    except Exception:
+        return {}
+
+
 def split_matches(ranked: list[dict], store: dict) -> dict:
     """采纳分流三分（裁定 5）：返回 {referenceable, not_referenceable, background}。
 
@@ -270,6 +303,7 @@ def split_matches(ranked: list[dict], store: dict) -> dict:
     """
     companies = {str(c.get("company_id") or "").split(".")[0]: c
                  for c in store.get("companies", [])}
+    paper_flags = _paper_hedge_flags_safe(store)
     referenceable: list[dict] = []
     not_referenceable: list[dict] = []
     background: list[dict] = []
@@ -286,6 +320,18 @@ def split_matches(ranked: list[dict], store: dict) -> dict:
                  "action": action,
                  "insufficient": m.get("insufficient") is True,
                  "reason": _reason(m)}
+        # 框架 v2 §5 纸面套保警告（占位规则待专家校准）：承诺高+结果差+无实际
+        # 持仓披露 → 强制降入反面教材，理由注明触发依据（确定性规则，非 LLM）
+        flag = paper_flags.get(str(company.get("company_id") or "").split(".")[0])
+        if flag and not entry["insufficient"] and action.startswith(("正面参考", "进 case_records")):
+            entry["paper_hedge_warning"] = flag
+            entry["reason"] = (
+                f"纸面套保警告：授权承诺强度 CG2={flag['cg2_ratio']:.2f}（不低于板块中位 "
+                f"{flag['block_median']:.2f}）但毛利波动结果代理 C-G5={flag['cg5_score']:.2f}（≤0.2），"
+                "且无实际持仓披露——公告与授权齐备、财务结果剧烈波动，疑似纸面套保，"
+                "不可参照其操作（占位规则待专家校准）")
+            not_referenceable.append(entry)
+            continue
         if action.startswith("反面教材"):
             not_referenceable.append(entry)
         elif action.startswith("行业背景"):

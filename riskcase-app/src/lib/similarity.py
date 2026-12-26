@@ -68,21 +68,23 @@ WEIGHTS = {"A": 0.32, "B": 0.20, "C": 0.28, "D": 0.10, "E": 0.10}
 BETAS = {
     "A": {"A3": 0.6, "A4": 0.4},
     "B": {"B1": 0.5, "B2": 0.2, "B3": 0.3},
-    "C": {"C1": 0.4, "C2": 0.3, "C3": 0.15, "C4": 0.15},
+    "C": {"CG2": 0.45, "CG3": 0.25, "CG1": 0.20, "CG4": 0.10},
     "D": {"D1": 1 / 3, "D2": 1 / 3, "D3": 1 / 3},
     "E": {"E1": 0.4, "E2": 0.3, "E3": 0.3},
 }
 
 # 尺度参数过渡值 d（方案 §4.5 注：C1 0.30、C2 0.50，随校准改为分布 IQR、下限 0.05）
-D_SCALE = {"C1": 0.30, "C2": 0.50}
+# v2（框架 v2 §2.1/§8）：C1/C2 退居红线金标准；CG2 承诺比率沿用 0.30 量纲
+# （同为"名义金额类比率"）；CG1/CG4 分级全量程固定 1.0
+D_SCALE = {"C1": 0.30, "C2": 0.50, "CG2": 0.30, "CG1": 1.0, "CG4": 1.0}
 
-# 其余数值型指标（B1/B2/C3/C4/D1—D3/E3）运行期取案例库极差（max − min）；
+# 其余数值型指标（B1/B2/CG3/D1—D3/E3）运行期取案例库极差（max − min）；
 # 极差取不到或极差为 0 时用此回退值（完整契约，Task 5 接线时使用）。
+# CG3 连续性沿用原 C4 回退 0.10（现算比值，恒用回退——不在极差口径内）。
 D_SCALE_FALLBACK = {
     "B1": 0.10,
     "B2": 1.0,
-    "C3": 0.30,
-    "C4": 0.10,
+    "CG3": 0.10,
     "D1": 0.15,
     "D2": 0.05,
     "D3": 0.05,
@@ -315,7 +317,7 @@ _ORDINAL_ANCHORS: dict[str, dict[str, int]] = {
 }
 
 # 数值型指标（运行期 d 取案例库极差，控制器裁定 3；C1/C2 不在其列——固定 D_SCALE）。
-_NUMERIC_CODES = ("B1", "B2", "C3", "C4", "D1", "D2", "D3", "E3")
+_NUMERIC_CODES = ("B1", "B2", "CG3", "D1", "D2", "D3", "E3")
 
 # companies.indicators 缺失时，这些指标可回退到该公司最新年度 financials 同名字段。
 _FIN_FIELD_FOR_D = {"B2": "revenue_100m", "D1": "debt_ratio",
@@ -326,7 +328,7 @@ _ALL_BETAS: dict[str, float] = {}
 for _dim_betas in BETAS.values():
     _ALL_BETAS.update(_dim_betas)
 
-_ALL_CODES = ("A3", "A4", "B1", "B2", "B3", "C1", "C2", "C3", "C4",
+_ALL_CODES = ("A3", "A4", "B1", "B2", "B3", "CG1", "CG2", "CG3", "CG4",
               "D1", "D2", "D3", "E1", "E2", "E3")
 
 # 出局动作（方案 §4.7 处理列：只留 case_match_results 备查，不出现在输出包）。
@@ -389,6 +391,64 @@ def _year_of(value):
     if len(s) >= 4 and s[:4].isdigit():
         return int(s[:4])
     return None
+
+
+# ---------------------------------------------------------------------------
+# C 维治理披露组（框架 v2 §2）：案例侧值取 data/c_governance.json 治理专表
+# ---------------------------------------------------------------------------
+
+def _case_cg(store: dict, case_id: str) -> dict:
+    """案例企业治理记录：c_governance.companies[case_id]，缺失 → {}（如实缺口）。"""
+    cg = store.get("c_governance") or {}
+    companies = cg.get("companies") or {}
+    rec = companies.get(case_id)
+    return rec if isinstance(rec, dict) else {}
+
+
+def _case_cg1(cg: dict) -> float | None:
+    v = (cg.get("cg1_system") or {}).get("level")
+    return float(v) if isinstance(v, (int, float)) else None
+
+
+def _case_cg2(cg: dict) -> float | None:
+    return (cg.get("cg2_commitment") or {}).get("ratio")
+
+
+def _case_cg3(cg: dict) -> float | None:
+    v = (cg.get("cg3_continuity") or {}).get("score")
+    return float(v) if isinstance(v, (int, float)) else None
+
+
+def _case_cg4(cg: dict) -> float | None:
+    v = (cg.get("cg4_instruments") or {}).get("score")
+    return float(v) if isinstance(v, (int, float)) else None
+
+
+def _paper_hedge_flags(store: dict) -> dict[str, dict]:
+    """纸面套保警告（框架 v2 §5，占位规则待专家校准）：
+    承诺高（CG2 ≥ 板块中位）+ 结果差（CG5 ≤ 0.2）+ 无实际持仓披露
+    → {case_id: warning}。CG2/C-G5 任一缺失 → 不触发（不猜）。"""
+    cg = store.get("c_governance") or {}
+    companies = cg.get("companies") or {}
+    ratios = [rec.get("cg2_commitment", {}).get("ratio")
+              for rec in companies.values()
+              if isinstance(rec.get("cg2_commitment", {}).get("ratio"), (int, float))]
+    if not ratios:
+        return {}
+    rs = sorted(ratios)
+    median = rs[len(rs) // 2] if len(rs) % 2 else (rs[len(rs)//2 - 1] + rs[len(rs)//2]) / 2
+    flags: dict[str, dict] = {}
+    for cid, rec in companies.items():
+        r = (rec.get("cg2_commitment") or {}).get("ratio")
+        g5 = (rec.get("cg5_result") or {})
+        score = g5.get("score")
+        has_real_position = bool(rec.get("has_real_position_disclosure"))
+        if (isinstance(r, (int, float)) and r >= median
+                and isinstance(score, (int, float)) and score <= 0.2
+                and not has_real_position):
+            flags[str(cid).split(".")[0]] = {"cg2_ratio": r, "cg5_score": score,
+                                             "block_median": round(median, 4)}
+    return flags
 
 
 def _target_c1_c2(target: dict) -> tuple:
@@ -531,28 +591,47 @@ def score_match(target: dict, case_company: dict, store: dict) -> dict:
 
     scores: dict[str, float | None] = {}
     indicator_values: dict[str, dict] = {}
+    # C1/C2 金标准记录（框架 v2 §6）：退居红线专用，不占评分槽、s 恒 None，
+    # 保留现算值供红线明细文案与增强层审计（原 v1 评分槽由 CG1-CG4 接替）
+    for code, tv, cv in (("C1", c1_t, c1_c), ("C2", c2_t, c2_c)):
+        gold_src = []
+        if year:
+            if _find_row(store.get("deriv_notes", []), case_id, year):
+                gold_src.append(f"deriv_notes:{case_id}:{year}")
+            if _find_row(store.get("financials", []), case_id, year):
+                gold_src.append(f"financials:{case_id}:{year}")
+        indicator_values[code] = {"target": tv, "case": cv, "s": None,
+                                  "kind": "red_line_gold",
+                                  "source_ids": gold_src if cv is not None else []}
+    cg_rec = _case_cg(store, case_id)
+    cg_src = [f"c_governance:{case_id}"] if cg_rec else []
     for code in _ALL_CODES:
         if code == "A3":
             # 控制器裁定 2：v1 无个股日线数据，A3 恒缺失（相关系数型不接线）
             t = c = None
             s = None
             src: list[str] = []
-        elif code in ("C1", "C2"):
-            t, c = (c1_t, c1_c) if code == "C1" else (c2_t, c2_c)
-            s = norm_numeric(t, c, D_SCALE[code])
-            src = []
-            if year:
-                if _find_row(store.get("deriv_notes", []), case_id, year):
-                    src.append(f"deriv_notes:{case_id}:{year}")
-                if _find_row(store.get("financials", []), case_id, year):
-                    src.append(f"financials:{case_id}:{year}")
-            if c is None:
-                src = []
-        elif code == "C4":
-            t = _c4_ratio(target_ind)
-            c = _c4_ratio(case_ind)
-            s = norm_numeric(t, c, _d_for("C4", store))
-            src = list(case_src) if c is not None else []
+        elif code in ("CG1", "CG2", "CG3", "CG4"):
+            # 框架 v2：C 维治理披露组。目标侧 CG1/CG2/CG4 由表单组装进
+            # target.indicators；CG3 沿用 C4_years_* 现算比值。案例侧全部
+            # 取 c_governance 治理专表（转录值，缺失如实 None）。
+            if code == "CG1":
+                t = _get_indicator(target_ind, "CG1")
+                c = _case_cg1(cg_rec)
+                s = norm_numeric(t, c, D_SCALE["CG1"])
+            elif code == "CG2":
+                t = _get_indicator(target_ind, "CG2")
+                c = _case_cg2(cg_rec)
+                s = norm_numeric(t, c, D_SCALE["CG2"])
+            elif code == "CG3":
+                t = _c4_ratio(target_ind)
+                c = _case_cg3(cg_rec)
+                s = norm_numeric(t, c, _d_for("CG3", store))
+            else:
+                t = _get_indicator(target_ind, "CG4")
+                c = _case_cg4(cg_rec)
+                s = norm_numeric(t, c, D_SCALE["CG4"])
+            src = list(cg_src) if c is not None else []
         elif code in _ORDINAL_ANCHORS:
             t = _get_indicator(target_ind, code)
             c = _get_indicator(case_ind, code)

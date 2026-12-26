@@ -216,6 +216,11 @@ def scatter_from_result(result: dict, store: dict | None = None) -> list[dict]:
                      "insufficient": entry.get("insufficient") is True,
                      "c1": cov["c1"], "c2": cov["c2"],
                      "c1_simulated": cov["coverage_simulated"],
+                     # 框架 v2：C 维治理披露组案例侧值（红线金标准 C1/C2 保留于 c1/c2 键）
+                     "cg1": (iv.get("CG1") or {}).get("case"),
+                     "cg2": (iv.get("CG2") or {}).get("case"),
+                     "cg3": (iv.get("CG3") or {}).get("case"),
+                     "cg4": (iv.get("CG4") or {}).get("case"),
                      "d1": (iv.get("D1") or {}).get("case"),
                      "d2": (iv.get("D2") or {}).get("case"),
                      "d3": (iv.get("D3") or {}).get("case"),

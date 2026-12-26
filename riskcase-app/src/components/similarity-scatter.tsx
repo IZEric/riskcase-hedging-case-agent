@@ -14,6 +14,10 @@ export type ScatterDot = {
   c1: number | null;
   c2: number | null;
   c1_simulated?: boolean;
+  cg1?: number | null;
+  cg2?: number | null;
+  cg3?: number | null;
+  cg4?: number | null;
   d1: number | null;
   d2: number | null;
   d3: number | null;
@@ -132,8 +136,11 @@ export function SimilarityHeatmap({ rows }: { rows: ScatterDot[] }) {
   const [hover, setHover] = useState<string | null>(null);
   const COLS: { key: keyof ScatterDot; label: string; text?: boolean }[] = [
     { key: "score", label: "相似度" },
-    { key: "c1", label: "C1 覆盖" },
-    { key: "c2", label: "C2 换手" },
+    { key: "cg1", label: "C-G1 制度" },
+    { key: "cg2", label: "C-G2 承诺" },
+    { key: "cg3", label: "C-G3 连续" },
+    { key: "cg4", label: "C-G4 工具" },
+    { key: "c1", label: "C1 金标准" },
     { key: "a3", label: "A3 价格传导" },
     { key: "a4", label: "A4 商品依赖", text: true },
     { key: "d1", label: "D1 负债率" },
