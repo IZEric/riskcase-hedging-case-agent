@@ -15,7 +15,7 @@ def test_three_system_presets_exist():
     for key, p in SP.SYSTEM_PRESETS.items():
         assert p["preset_id"].startswith("system_v1")
         assert set(p["red_lines"]) == {"c1_low", "c2_low", "c1_high", "c2_high"}
-        assert "EXPERT_PLACEHOLDER" in p["param_status"]     # 全部占位待专家校准
+        assert "占位预设" in p["param_status"]               # 全部占位待专家校准（v14 中文）
 
 
 def test_pessimistic_tightens_low_lines():

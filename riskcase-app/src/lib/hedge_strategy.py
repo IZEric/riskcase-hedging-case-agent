@@ -171,7 +171,7 @@ def build_learning_advice(exp: dict, result: dict, store: dict) -> dict:
         st = bp["structure"]
         diffs = []
         if target.get("authorized_ratio_pct") is not None and st.get("authorized_ratio_pct") is not None:
-            diffs.append(f"授权承诺强度：您 {_pct(target['authorized_ratio_pct'])} vs 它 {_pct(st['authorized_ratio_pct'])}"
+            diffs.append(f"授权承诺强度：您 {target['authorized_ratio_pct']:g}% vs 它 {st['authorized_ratio_pct']:g}%"
                          + ("（您偏低——可评估提升授权规模）" if target["authorized_ratio_pct"] < st["authorized_ratio_pct"]
                             else "（您不低——关键在执行落实）"))
         if st.get("consecutive_years"):

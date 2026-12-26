@@ -207,7 +207,7 @@ def _render_analyst(result: dict, risk_quant: dict | None = None,
          [f"- 敞口方向：{exp.get('direction') or '?'}——{_DIRECTION_CN.get(exp.get('direction_code') or '', '未判定')}",
           f"- 覆盖率：年末覆盖率 {_pct(exp.get('c1'))}、年内动用覆盖率 {_pct(exp.get('c2'))}",
           f"- 红线线值：{_red_line_values()}（案例方客观判定用默认线）",
-          f"- 目标自身红线状态：{exp.get('red_line_status') or '未判定'}"]
+          f"- 目标自身红线状态：{_rl_cn(exp.get('red_line_status')) if exp.get('red_line_status') else '未判定'}"]
          + _scenario_lines(exp)),
     ]
     q_lines = _quant_section(risk_quant)

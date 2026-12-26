@@ -24,7 +24,7 @@ DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 CUSTOM_FILE = DATA_DIR / "scenario_presets.json"
 
 PRESET_VERSION = "system_v1"
-EXPERT_PLACEHOLDER = "EXPERT_PLACEHOLDER（占位预设，待企业专家校准）"
+EXPERT_PLACEHOLDER = "占位预设（待企业专家校准）"
 
 # 三套系统预设：red_lines 为红线四线值（结构同 similarity.RED_LINES）；
 # emphasis 用于参照文案的情景化叙述。

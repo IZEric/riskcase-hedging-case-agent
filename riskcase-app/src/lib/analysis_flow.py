@@ -145,18 +145,18 @@ def build_risk_paths(exp: dict, effect: dict | None) -> list[dict]:
 
     if rl == "hit_low":
         sev_main = "高"
-        main_wording = (f"年末覆盖率 C1={_pct(c1)}（低于 1% 低配线），"
+        main_wording = (f"年末覆盖率 {_pct(c1)}（低于低配线），"
                         "碳酸锂价格上行时利润近乎完全裸露")
     elif rl == "hit_high":
         sev_main = "中"
-        main_wording = (f"年末覆盖率 C1={_pct(c1)}（超配），价格上行时利润受保护，"
+        main_wording = (f"年末覆盖率 {_pct(c1)}（超配），价格上行时利润受保护，"
                         "但价格下行时存在超配损益与投机风险")
     elif rl == "unknown":
         sev_main = "未知（名义金额未披露，无法现算）"
         main_wording = "覆盖率无法现算（名义金额未披露），价格风险敞口大小未知"
     else:
         sev_main = "中"
-        main_wording = f"年末覆盖率 C1={_pct(c1)}（带内），风险有部分覆盖"
+        main_wording = f"年末覆盖率 {_pct(c1)}（带内），风险有部分覆盖"
 
     paths = [
         {"path_id": "RP-01", "order": 1, "severity": sev_main,
@@ -164,7 +164,7 @@ def build_risk_paths(exp: dict, effect: dict | None) -> list[dict]:
          "description": ("碳酸锂为公司主原料（成本端敞口），市场价格上行直接推高"
                           "采购成本；若售价传导滞后，毛利率将被压缩。" if True else ""),
          "transmission": "商品价格 → 原材料成本 → 营业成本 → 毛利率 → 净利润",
-         "support": f"年末覆盖率 C1={_pct(exp.get('c1'))}；"
+         "support": f"年末覆盖率 {_pct(exp.get('c1'))}；"
                     f"2025 年毛利率 {_pct((exp.get('target', {}).get('indicators', {}).get('D2'))) }"
                     "（Wind 年报序列）",
          "allowed_wording": "若碳酸锂价格上行且售价传导滞后，公司毛利率将承压"},
@@ -389,7 +389,7 @@ def build_scenario_anchor(exp: dict, result: dict, store: dict) -> dict:
                               "c1_gold": c, "reason": e.get("reason", "")})
             wording = (f"下行期底线警示：本情景低配线收紧至 5%（C1）——覆盖率低于该线即触红线。"
                        f"案例库下行期反面教材中最差者为{e.get('company_name')}（"
-                       f"C1={round(c * 100, 2):g}%，已用实际经营代价验证），"
+                       f"年末覆盖率 {round(c * 100, 2):g}%，已用实际经营代价验证），"
                        "您的套保覆盖最差不能做到比它更差；同时警惕分批滚动与保证金预案。")
         else:
             wording = "下行期底线警示：反面教材中暂无可现算 C1 的企业，底线锚点待数据补齐。"
