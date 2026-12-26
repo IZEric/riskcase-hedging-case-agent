@@ -114,13 +114,16 @@ def _form_of(company: dict, store: dict) -> CompanyForm:
 
 
 def company_detail(company_id: str, store: dict, top_n: int = 4) -> dict | None:
-    """企业 Wiki 详情：档案 + 指标 + 缺口 + 相似企业 top N（确定性算分）。"""
+    """企业 Wiki 详情：档案 + 指标 + 策略画像 + 缺口 + 相似企业 top N（确定性算分）。"""
     company = next((c for c in (store.get("companies") or [])
                     if c.get("company_id") == company_id), None)
     if company is None:
         return None
     cov = coverage_of(company, store)
     ind = company.get("indicators") or {}
+    # v14 D2：套保策略画像（运行时实时推断，与案例库报告同源同规）
+    from src.lib.hedge_strategy import infer_strategy
+    strategy = infer_strategy(company_id, company, store)
 
     # 相似企业：以本企业为目标的引擎评分（自匹配剔除）
     form = _form_of(company, store)
@@ -182,6 +185,7 @@ def company_detail(company_id: str, store: dict, top_n: int = 4) -> dict | None:
             "overview_source": company.get("overview_source"),
             "overview_image": company.get("overview_image"),
             "metrics": metrics,
+            "strategy": strategy,
             "data_gaps": gaps,
             "similar": similar}
 

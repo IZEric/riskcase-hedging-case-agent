@@ -15,6 +15,13 @@ type Detail = {
   source_type: string;
   coverage_simulated?: boolean;
   a4_dependence?: string | null;
+  strategy?: {
+    strategy_label: string; good_or_bad: string; why: string;
+    structure: { system_disclosure: string; authorized_ratio_pct: number | null;
+                 consecutive_years: number; instruments: string[];
+                 effect_score_pct: number | null; real_position_evidence: boolean };
+    practices: string[];
+  };
   effect_verification?: {
     metric?: string;
     gm_volatility_pp?: number | null;
@@ -190,6 +197,41 @@ export default function CompanyDetailPage() {
                 <div>对照基准：碳酸锂年化波动 {ev.lithium_vol_benchmark ? Math.round(ev.lithium_vol_benchmark * 100) : "—"}%</div>
               </div>
               <p className="mt-2 text-xs opacity-80">{ev.classification_note}</p>
+            </div>
+          </>
+        );
+      })()}
+
+      {detail.strategy && (() => {
+        const sp = detail.strategy;
+        const good = sp.good_or_bad === "好同学";
+        const bad = sp.good_or_bad === "坏同学";
+        const cls = good ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+          : bad ? "bg-red-50 text-red-700 border-red-200"
+          : "bg-slate-50 text-slate-500 border-slate-200";
+        return (
+          <>
+            <h2 className="mt-8 text-base font-semibold">套保策略画像</h2>
+            <div className={"mt-3 rounded-lg border p-5 text-sm " + cls}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-base font-semibold">{sp.strategy_label}（{sp.good_or_bad}）</span>
+                <span className="text-xs opacity-80">确定性推断 · 可审计</span>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed opacity-90">{sp.why}</p>
+              <div className="mt-3 grid gap-2 text-xs sm:grid-cols-4">
+                <div>制度：{sp.structure.system_disclosure}</div>
+                <div>授权承诺强度：{sp.structure.authorized_ratio_pct != null ? sp.structure.authorized_ratio_pct + "%" : "—"}</div>
+                <div>连续披露：{sp.structure.consecutive_years} 年</div>
+                <div>工具：{sp.structure.instruments?.join("、") || "—"}</div>
+              </div>
+              {sp.practices.length > 0 && (
+                <div className="mt-3 border-t border-current/10 pt-2.5">
+                  <div className="text-xs font-medium opacity-90">可学习做法（均出自公开披露）：</div>
+                  <ul className="mt-1 list-inside list-decimal space-y-0.5 text-xs leading-relaxed opacity-90">
+                    {sp.practices.map((x, i) => <li key={i}>{x}</li>)}
+                  </ul>
+                </div>
+              )}
             </div>
           </>
         );

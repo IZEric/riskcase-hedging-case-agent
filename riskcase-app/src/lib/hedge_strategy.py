@@ -91,7 +91,10 @@ def infer_strategy(case_id: str, company: dict, store: dict) -> dict:
         practices.append("实际持仓名义金额披露完整（附注可查证）")
 
     # 标签判定（顺序敏感：先判极端坏 → 再判好 → 兜底待观察）
-    ev_bad = ev == "VOLATILE_UNVERIFIED"
+    # v14b：结果信号以毛利波动结果代理（cg5）为主——历史分类标签（含负毛利年
+    # 触发的 VOLATILE）仅在其缺失时兜底；两信号冲突时结果优先（如国轩毛利
+    # 波动 0.9pp 板块最稳但因 2021 微负毛利被归 VOLATILE）
+    ev_bad = (cg5 <= 0.2) if cg5 is not None else (ev == "VOLATILE_UNVERIFIED")
     label, why = None, None
     if zero_real:
         label = "零建仓型"
