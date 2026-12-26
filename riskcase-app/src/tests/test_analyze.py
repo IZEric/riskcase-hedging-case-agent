@@ -166,18 +166,22 @@ def test_split_matches_follows_task5_trio(store):
     split = split_matches(ranked, store)
     assert [e["company_id"] for e in split["not_referenceable"]] == \
         ["301358.SZ", "300432.SZ"]
+    # v11（2026-12-26 案例库纯净化+扩至 15 家）：5 家财务 WIND 真实序列刷新 +
+    # 天赐/中矿入库 → d 极差重估排序大洗牌（德方/丰元/龙蟠居前，亿纬/中伟/
+    # 欣旺达/宁德居中后；新宙邦/多氟多低相似入 background；天赐/中矿 coverage
+    # 不足备查——中矿卖出端被 G2 门槛出局备查）
     assert [e["company_id"] for e in split["referenceable"]] == \
-        ["300769.SZ", "603906.SH", "002805.SZ", "300919.SZ", "300014.SZ",
-         "300207.SZ", "300750.SZ", "300037.SZ"]
+        ["300769.SZ", "002805.SZ", "603906.SH", "300919.SZ", "300014.SZ",
+         "300207.SZ", "300750.SZ"]
     two_cols = [e["company_id"] for e in split["referenceable"]
                 + split["not_referenceable"]]
     assert "688275.SH" not in two_cols                     # INSUFFICIENT 不入两列
     background_ids = [e["company_id"] for e in split["background"]]
     assert "688275.SH" in background_ids
+    assert "300037.SZ" in background_ids                   # 低相似 → 行业背景
     assert "002407.SZ" in background_ids                   # 低相似 → 行业背景
-    for new_id in ("002074.SZ",):
-        assert new_id in background_ids                    # 国轩低相似 → 行业背景
-        # （300207/300014/300750/300919 已随 E 维市场共享值补齐升入可参照列）
+    for new_id in ("002074.SZ", "002709.SZ", "002738.SZ"):
+        assert new_id in background_ids                    # 国轩/天赐/中矿 coverage 不足 → 备查
     for col in ("referenceable", "not_referenceable", "background"):
         for e in split[col]:
             assert _required_entry_keys() <= set(e)
@@ -230,18 +234,23 @@ def test_run_analysis_form_run_restores_task5_trio(store):
     # v9（2026-12-16）：WIND 真实财务入库 + E 维市场共享值补齐 →
     # 亿纬/宁德/中伟/欣旺达 4 家真实核验企业升入可参照列
     # v10：欣旺达 WIND 真实财务入库（FY2025 毛利率 -1.28% 真实值）→ 其相似度位次后移
+    # v11（2026-12-26）：案例库纯净化+扩至 15 家，d 极差重估 → 排序大洗牌
+    # （德方/丰元/龙蟠居前；真实低波动亿纬/中伟/欣旺达/宁德居中后；
+    #   新宙邦/多氟多低相似入 background；天赐/中矿 coverage 不足备查——
+    #   中矿卖出端在本表单 G2 比对下出局备查）
     assert [e["company_id"] for e in r["referenceable"]] == \
-        ["300769.SZ", "603906.SH", "002805.SZ", "300919.SZ", "300014.SZ",
-         "300207.SZ", "300750.SZ", "300037.SZ"]
+        ["300769.SZ", "002805.SZ", "603906.SH", "300919.SZ", "300014.SZ",
+         "300207.SZ", "300750.SZ"]
     two_cols = [e["company_id"] for e in r["referenceable"]
                 + r["not_referenceable"]]
     assert "688275.SH" not in two_cols
     background_ids = [e["company_id"] for e in r["background"]]
     assert "688275.SH" in background_ids
-    assert "002407.SZ" in background_ids                   # 低相似 → 行业背景
-    for new_id in ("002074.SZ",):
-        assert new_id in background_ids                    # 国轩低相似 → 行业背景
-        # （300207/300014/300750/300919 已随 E 维市场共享值补齐升入可参照列）
+    # v11：新宙邦/多氟多低相似入 background；天赐/中矿 coverage 不足备查
+    assert "002407.SZ" in background_ids
+    assert "300037.SZ" in background_ids
+    for new_id in ("002074.SZ", "002709.SZ", "002738.SZ"):
+        assert new_id in background_ids                    # 国轩/天赐/中矿 coverage 不足 → 备查
 
 
 # ---------------------------------------------------------------------------

@@ -169,7 +169,9 @@ def test_score_match_demo_path(store):
     # 5 家 B2/D1/D2 真实值替代仿真 → d 极差微调，总分 0.8986→0.8998
     # v10（2026-12-22）：E3 基差率以 Wind EDB 隆众现货 × LC 主力结算重算
     # （-0.04→-0.0289，2025-12-31 口径），总分 0.8998→0.8980
-    assert m["total_score"] == pytest.approx(0.8979784, abs=1e-4)
+    # v11（2026-12-26）：案例库纯净化+扩至 15 家（5 家 WIND 真实财务序列补齐、
+    # 天赐/中矿入库）→ d 极差再重估，总分 0.8980→0.9004（按实算留痕）
+    assert m["total_score"] == pytest.approx(0.9004, abs=1e-4)
     assert m["red_line_status"] == "hit"                    # 裕能 C1 0.4%
     assert m["action"] == "反面教材，进 case_records 首位"
     assert m["indicator_values"]["C1"]["source_ids"]        # 每指标带出处
