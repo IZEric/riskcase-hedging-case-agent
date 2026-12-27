@@ -15,7 +15,8 @@ type Detail = {
   source_type: string;
   coverage_simulated?: boolean;
   a4_dependence?: string | null;
-  hedging_info?: { system: string; process: string; experience: string };
+  hedging_info?: { system: string; process: string; experience: string;
+                   experience_items?: string[] };
   hedging_notices?: { year: number; notice_date?: string; file?: string;
                       varieties?: string; instruments?: string[];
                       margin_cap_yi?: number | null; contract_cap_yi?: number | null;
@@ -176,11 +177,19 @@ export default function CompanyDetailPage() {
           </p>
         </div>
         <div className="rounded-xl border border-ink/10 bg-white p-5 shadow-[0_1px_2px_rgba(11,27,43,0.05)]">
-          <div className="text-xs font-medium tracking-wide text-brass">管理经验与成效</div>
-          <p className="mt-2 text-sm leading-relaxed text-slate-700">
-            {detail.hedging_info?.experience ||
-              (hv ? (hv.venue_gfex ? "交易场所含广州期货交易所，交易所连接深度领先同业。" : "交易场所未点名广期所。") : "暂未收录")}
-          </p>
+          <div className="text-xs font-medium tracking-wide text-brass">管理经验与教训</div>
+          {(detail.hedging_info?.experience_items?.length ?? 0) > 0 ? (
+            <ul className="mt-2 space-y-1.5 text-sm leading-relaxed text-slate-700">
+              {(detail.hedging_info?.experience_items ?? []).map((x, i) => (
+                <li key={i} className="whitespace-normal">· {x}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-sm leading-relaxed text-slate-700">
+              {detail.hedging_info?.experience ||
+                (hv ? (hv.venue_gfex ? "交易场所含广州期货交易所，交易所连接深度领先同业。" : "交易场所未点名广期所。") : "暂未收录")}
+            </p>
+          )}
         </div>
       </div>
 
@@ -193,7 +202,7 @@ export default function CompanyDetailPage() {
                 <th className="px-3 py-2 text-left font-medium">保证金及权利金上限</th>
                 <th className="px-3 py-2 text-left font-medium">最高合约价值上限</th>
                 <th className="px-3 py-2 text-left font-medium">交易工具</th>
-                <th className="px-3 py-2 text-left font-medium">额度规则</th>
+                <th className="px-3 py-2 text-left font-medium" title="可循环滚动 = 额度为任一时点的占用上限，平仓释放后可再次开仓，无需重新审议；它不是全年累计发生额">额度规则（可循环滚动 = 任一时点占用上限，平仓释放后可再开仓）</th>
                 <th className="px-3 py-2 text-left font-medium">公告出处</th>
               </tr>
             </thead>

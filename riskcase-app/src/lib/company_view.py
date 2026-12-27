@@ -124,23 +124,82 @@ def company_detail(company_id: str, store: dict, top_n: int = 4) -> dict | None:
     # v14 D2：套保策略画像（运行时实时推断，与案例库报告同源同规）
     from src.lib.hedge_strategy import infer_strategy
     strategy = infer_strategy(company_id, company, store)
-    # v15：套期保值信息三段（与策略画像同源——消除"画像说制度齐备、板块说暂未收录"的矛盾）
+    # v20：套期保值信息三段升级（负责人 2026-12-27 要求）——制度写具体制度名+
+    #   原文总结；流程固定句式代入数据；管理经验与教训（· 起行，好学经验/坏警示坑）
     cg = (store.get("c_governance") or {}).get("companies") or {}
     cg_rec = cg.get(str(company_id).split(".")[0]) or {}
     sysd = (cg_rec.get("cg1_system") or {}).get("level")
     sysd_sources = (cg_rec.get("cg1_system") or {}).get("sources") or []
     ops = strategy.get("operations") or []
-    hedging_info = {
-        "system": ("公告披露设有套保管理制度"
-                    + ("（" + "、".join(s.get("title", "") for s in sysd_sources[:1]) + "）"
-                       if sysd_sources else "") + "。" if sysd == 1.0 else
-                   "公告中提及套保业务但未检索到制度文件名称。" if sysd == 0.5 else
-                   "暂未收录该企业的套保制度公开信息。"),
-        "process": (" ".join(ops) + ""
-                      if ops else
-                     f"公告逐年统计：连续披露 {strategy.get("structure", {}).get("consecutive_years")} 年套保方案。"),
-        "experience": "；".join(strategy.get("practices") or []) or "暂无可提炼的管理经验披露。",
-    }
+    notices = company.get("hedging_notices") or []
+
+    # ── 制度：具体制度名 + 公告原文风控总结句 ──
+    system_name = next((n.get("system_name") for n in reversed(notices)
+                        if n.get("system_name")), None)
+    if sysd == 1.0:
+        system_txt = "公司在公告中披露设有正式的套期保值管理制度"
+        if system_name:
+            system_txt += f"——{system_name}"
+        if sysd_sources:
+            system_txt += f"（制度依据见公告：{sysd_sources[0].get('title', '')}）"
+        system_txt += ("。公告对制度内容有明确总结：制度对套保业务的操作原则、审批权限、"
+                       "组织机构及职责、业务流程、风险管理、定期报告制度、信息隔离措施等"
+                       "作出明确规定，并严格按照制度规定对各个环节进行控制。")
+    elif sysd == 0.5:
+        system_txt = "公告中提及开展套保业务，但未检索到正式制度文件的名称——套保操作的制度化程度存疑。"
+    else:
+        system_txt = "暂未收录该企业的套保制度公开信息。"
+
+    # ── 流程：固定句式 + 逐年数据代入 ──
+    st = strategy.get("structure") or {}
+    auth_traj = "、".join(
+        f"{n.get('year')} 年 {n.get('contract_cap_yi') if n.get('contract_cap_yi') is not None else n.get('margin_cap_yi')} 亿元"
+        for n in sorted(notices, key=lambda x: x.get("year") or 0)
+        if n.get("contract_cap_yi") or n.get("margin_cap_yi"))
+    years_n = st.get("consecutive_years") or 0
+    process_txt = (f"近年来，该企业的套期保值流程可以大概总结为："
+                   f"每年由董事会（重大额度需股东大会）审议年度套保方案并公告授权额度"
+                   + (f"——授权额度轨迹为 {auth_traj}" if auth_traj else "")
+                   + f"；公告披露连续 {years_n} 年，业务以年初审议、年内择机建仓、"
+                   "定期披露进展与期末专项报告的节奏滚动推进。"
+                   + ("具体操作特征：" + "；".join(ops) if ops else "未检索到实际持仓的操作细节披露。"))
+
+    # ── 管理经验与教训（· 起行；好学经验 / 坑警示）──
+    good = strategy.get("good_or_bad") == "好同学"
+    exp_items: list[str] = []
+    if good:
+        for x in strategy.get("practices") or []:
+            exp_items.append("经验：" + x)
+        if years_n >= 3:
+            exp_items.append(f"经验：连续 {years_n} 年逐年审议并公告套保方案——把套保做成年度例行动作而非临时应对，"
+                             "是制度化最直接的标志")
+        if st.get("authorized_ratio_pct") is not None:
+            exp_items.append(f"经验：授权额度按年营业成本的一定比例设定（该企业为 {st['authorized_ratio_pct']:g}%），"
+                             "额度与经营规模挂钩，避免套保规模与实际需要脱节")
+    else:
+        why = strategy.get("why") or ""
+        if "从未建仓" in why or "零持仓" in why:
+            exp_items.append("教训：制度与公告齐全但从未建仓——套保体系\"纸上完成\"，价格波动时无任何保护；"
+                             "同行业企业应警惕\"有制度、有额度、无执行\"的空转状态")
+        if "杯水车薪" in why:
+            exp_items.append("教训：授权额度相对年营业成本比例过低——即便全额执行也不足以覆盖价格波动；"
+                             "额度设定应与原料成本规模匹配，而非象征性审批")
+        if "滚动" in " ".join(ops):
+            exp_items.append("教训：年内大额买入、期末基本平仓的滚动操作——期货头寸没有持续覆盖现货敞口，"
+                             "套保效果随平仓即消失；覆盖率应看\"期末持仓\"而非\"年内累计买入\"")
+        if "点价结算" in " ".join(ops):
+            exp_items.append("提示：原料采购采用点价结算（基差定价）——采购价格已直接挂钩期货盘面，"
+                             "期货端仅需小额对冲，覆盖比例低不必然等于裸露；评估时需区分定价模式")
+        if strategy.get("good_or_bad") == "中性观察":
+            exp_items.append("提示：覆盖率低但利润平稳——可能依赖售价跟随调价快等经营弹性，"
+                             "套保缺位的风险在行情急变时会集中暴露；不宜直接复制其低覆盖做法")
+        for x in strategy.get("practices") or []:
+            exp_items.append("可借鉴：" + x)
+    if not exp_items:
+        exp_items.append("暂无可提炼的管理经验披露。")
+    hedging_info = {"system": system_txt, "process": process_txt,
+                    "experience_items": exp_items,
+                    "experience": "；".join(exp_items)}
 
     # 相似企业：以本企业为目标的引擎评分（自匹配剔除）
     form = _form_of(company, store)
