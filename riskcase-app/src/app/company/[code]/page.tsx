@@ -274,7 +274,7 @@ export default function CompanyDetailPage() {
             <h2 className="mt-8 text-base font-semibold">套保策略画像</h2>
             <div className={"mt-3 rounded-lg border p-5 text-sm " + cls}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-base font-semibold">{sp.strategy_label}（{sp.good_or_bad}）</span>
+                <span className="text-base font-semibold">{sp.strategy_label}</span>
               </div>
               <p className="mt-2 text-xs leading-relaxed opacity-90">{sp.why}</p>
               {(sp.operation_params?.length ?? 0) > 0 && (
