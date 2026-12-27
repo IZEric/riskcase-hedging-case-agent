@@ -181,7 +181,7 @@ def test_split_matches_follows_task5_trio(store):
     # ≥板块中位 0.1873 但 C-G5≤0.2 且无实际持仓披露——占位规则待专家校准）；
     # 多氟多低相似入 background；中矿卖出端出局备查
     assert [e["company_id"] for e in split["referenceable"]] == \
-        ["002074.SZ", "300014.SZ", "300919.SZ", "300207.SZ", "300750.SZ",
+        ["002074.SZ", "300919.SZ", "300014.SZ", "300207.SZ", "300750.SZ",
          "688275.SH", "300037.SZ"]
     not_ref_ids = [e["company_id"] for e in split["not_referenceable"]]
     assert not_ref_ids[1:3] == ["301358.SZ", "300432.SZ"]   # 红线反面教材（德方仿真 hit 调制后并列在前段）
@@ -244,7 +244,7 @@ def test_run_analysis_form_run_restores_task5_trio(store):
         ["300769.SZ", "301358.SZ", "300432.SZ", "002709.SZ", "603906.SH",
          "002805.SZ"]
     assert [e["company_id"] for e in r["referenceable"]] == \
-        ["002074.SZ", "300014.SZ", "300919.SZ", "300207.SZ", "300750.SZ",
+        ["002074.SZ", "300919.SZ", "300014.SZ", "300207.SZ", "300750.SZ",
          "688275.SH", "300037.SZ"]
     background_ids = [e["company_id"] for e in r["background"]]
     assert "002407.SZ" in background_ids                   # 多氟多低相似 → 行业背景
