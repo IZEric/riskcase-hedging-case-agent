@@ -124,19 +124,52 @@ def build_company_profile(exp: dict, store: dict) -> dict:
         conclusion_parts.append("企业尚未开展套保业务——覆盖率按 0 计（明确未建仓），"
                                 "红线触发属完全裸露警示，建议按\"从零建立套保体系\"路线推进")
 
-    # v26：画像补"企业是谁"叙述（负责人反馈：看完不知道宁德时代是怎样的企业）
+    # v27：画像叙述重写——全部基于表单自填数据（未上市/未套保企业同样完整生成）；
+    # WIND 增强句（案例库排名/净利润）仅在库内企业有数据时附加
     company_rec = next((c for c in (store.get("companies") or [])
                         if c.get("company_id") == exp.get("company_id")), {})
     overview_txt = company_rec.get("overview") or ""
     latest_np = latest_fin.get("net_profit_100m") if latest_fin else None
-    lead = None
-    if my_rev:
-        lead = (f"{exp.get('company_name')}，{company_rec.get('main_business') or '主营业务见概况'}。"
-                f"基准年营收 {my_rev:g} 亿元（案例库第 {rank} 位）"
-                + (f"、净利润 {latest_np:g} 亿元" if latest_np is not None else "")
-                + f"、毛利率 {_pct(gm_now)}；碳酸锂为其{ind.get('A4') or '原材料'}"
-                + (f"（成本占比约 {_pct(b1_now)}，年采购成本约 {round(b1_now * (latest_fin.get('cost_total_100m') or 0), 1)} 亿元）"
-                   if b1_now else "") + "。")
+
+    dir_cn = "买入（成本端）" if exp.get("direction_code") == "INPUT_COST" else "卖出（销售端）"
+    started = exp.get("hedging_started") == "未开展"
+    if started:
+        hedge_plain = ("尚未开展套保业务——商品价格波动对利润的影响目前完全没有对冲，"
+                       "建议参考案例库经验逐步建立套保体系。")
+    elif exp.get("c1") is None:
+        hedge_plain = ("已开展套保，但未披露期末持仓名义金额——当前保障程度无法判断，"
+                       "建议补充披露或在表单中填写。")
+    elif exp.get("c1") < 0.01:
+        hedge_plain = (f"套保覆盖程度约为全年营业成本的 {_pct(exp.get('c1'))}——远低于行业警戒线，"
+                       "价格大幅波动时利润将直接承压。")
+    elif exp.get("c1") > 1.5:
+        hedge_plain = (f"套保覆盖程度约为全年营业成本的 {_pct(exp.get('c1'))}——超过合理上限，"
+                       "超出部分属于投机敞口。")
+    else:
+        hedge_plain = (f"套保覆盖程度约为全年营业成本的 {_pct(exp.get('c1'))}——处于合理区间。")
+
+    lead_parts = [
+        f"{exp.get('company_name')}主营{ind.get('main_business') or exp.get('target', {}).get('form_summary', {}).get('main_business') or '——'}",
+        f"基准年营业收入 {_pct(None) if not ind.get('B2') else f'{float(ind["B2"]):g} 亿元'}、"
+        f"营业成本 {_pct(None) if not exp.get('target', {}).get('cost_total_100m') else f'{float(exp["target"]["cost_total_100m"]):g} 亿元'}",
+    ]
+    if b1_now:
+        lead_parts.append(
+            f"{exp.get('commodity')}相关采购占营业成本约 {_pct(b1_now)}"
+            + (f"（约 {round(b1_now * float(exp['target']['cost_total_100m']), 1):g} 亿元/年）"
+               if exp.get('target', {}).get('cost_total_100m') else ""))
+    lead_parts.append(f"商品依赖程度为{ind.get('A4') or '—'}、采购模式为{ind.get('B3') or '—'}")
+    lead_parts.append(f"敞口方向为{dir_cn}——{exp.get('commodity')}价格波动将直接作用于{'采购成本' if exp.get('direction_code') == 'INPUT_COST' else '销售收入'}")
+    lead_parts.append("套保现状：" + hedge_plain)
+    lead = "".join(p + ("；" if not p.endswith("。") else "") for p in lead_parts[:-1]) + lead_parts[-1]
+    # WIND 增强（仅库内企业且有数据时附加——任何缺省不影响叙述完整性）
+    wind_add = []
+    if rank:
+        wind_add.append(f"营收规模在案例库中排第 {rank} 位（共 {len(rev_all)} 家）")
+    if latest_np is not None:
+        wind_add.append(f"净利润 {latest_np:g} 亿元")
+    if wind_add and my_rev:
+        lead += "案例库对比：" + "、".join(wind_add) + "。"
 
     return {
         "identity": {"company_name": exp.get("company_name"),
@@ -151,7 +184,10 @@ def build_company_profile(exp: dict, store: dict) -> dict:
                       "commodity_dependence": ind.get("A4"),
                       "procurement_mode": ind.get("B3"),
                       "hedging_status": {"c1": exp.get("c1"), "c2": exp.get("c2"),
-                                          "red_line_status": rl}},
+                                          "red_line_status": rl},
+                      # v27：套保现状人话（替代裸枚举展示）
+                      "hedging_status_plain": hedge_plain,
+                      "started_plain": ("尚未开展套保业务" if started else "已开展套保业务")},
         "financial": financial,
         "risk_bearing": {"scale_note": scale_note, "buffer_note": buffer_note},
         "conclusion": "；".join(conclusion_parts) + "。",

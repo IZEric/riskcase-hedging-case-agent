@@ -84,7 +84,8 @@ type AnalysisFlow = {
     identity: { company_name: string; company_id: string; commodity: string; period: string;
                 overview?: string; lead?: string };
     business: { main_business: string; commodity_dependence: string; procurement_mode: string;
-                hedging_status: { c1: number | null; c2: number | null; red_line_status: string } };
+                hedging_status: { c1: number | null; c2: number | null; red_line_status: string };
+                hedging_status_plain?: string; started_plain?: string };
     financial: { item: string; value: string | null; source: string }[];
     conclusion: string;
   };
@@ -496,10 +497,9 @@ export default function AnalyzePage() {
                 </div>
                 <div className="rounded-lg bg-paper/80 p-4">
                   <div className="text-xs font-medium text-brass">套保现状</div>
-                  <div className="mt-1.5 space-y-0.5 text-xs text-slate-600">
-                    <div>C1 覆盖率：<span className="tabular-nums font-semibold text-slate-900">
-                      {f.company_profile.business.hedging_status.c1 == null ? "未披露" : `${Math.round(f.company_profile.business.hedging_status.c1 * 10000) / 100}%`}</span></div>
-                    <div>红线状态：<span className="font-semibold">{f.company_profile.business.hedging_status.red_line_status}</span></div>
+                  <div className="mt-1.5 space-y-1 text-xs text-slate-600">
+                    <div className="font-medium text-slate-800">{f.company_profile.business.started_plain ?? "已开展套保业务"}</div>
+                    <div className="leading-relaxed">{f.company_profile.business.hedging_status_plain ?? "套保覆盖程度未知"}</div>
                   </div>
                 </div>
               </div>
