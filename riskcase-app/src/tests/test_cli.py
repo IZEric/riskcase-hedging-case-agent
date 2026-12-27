@@ -216,9 +216,11 @@ _SIMULATED_FIELDS = ["cost_total_100m", "debt_ratio", "futures_ratio", "gross_ma
 def test_demo_form_has_marker_all_fields_and_assumption_marks():
     payload = yaml.safe_load(_DEMO_FORM.read_text(encoding="utf-8"))
     assert payload["user_provided"] is True                # 顶层自报口径标记
-    # v13：preset_custom_key 为内部参数（企业自定义参数包 key，API 层注入），
-    # 不属于用户填表字段，演示表单不含
-    form_fields = set(CompanyForm.model_fields) - {"preset_custom_key"}
+    # v13/v24：内部参数与选填补充字段不强制出现在演示表单
+    internal = {"preset_custom_key", "authorized_margin_cap_100m", "margin_used_100m",
+                "target_coverage_ratio", "net_profit_100m", "revenue_growth",
+                "inventory_days", "current_ratio"}
+    form_fields = set(CompanyForm.model_fields) - internal
     assert form_fields <= set(payload)
     # 真实字段（电池厂核验文档口径）
     assert payload["company_id"] == "300207.SZ"

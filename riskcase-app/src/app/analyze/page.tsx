@@ -15,38 +15,65 @@ type FieldDef = {
   group: string;
   demo?: boolean;
   placeholder?: string;
+  list?: string;
 };
 
 const FIELDS: FieldDef[] = [
-  { name: "company_id", label: "证券代码", type: "text", group: "基本信息" },
-  { name: "company_name", label: "企业全称", type: "text", group: "基本信息" },
-  { name: "commodity", label: "商品品种", type: "text", group: "基本信息", placeholder: "留空默认碳酸锂" },
+  { name: "company_id", label: "证券代码（输入代码或名称可补全）", type: "text", group: "基本信息", list: "company-list" },
+  { name: "company_name", label: "企业全称（选择候选后自动带出）", type: "text", group: "基本信息" },
+  { name: "commodity", label: "商品品种", type: "select", options: ["碳酸锂", "黄金"], group: "基本信息" },
   { name: "main_business", label: "主营业务", type: "text", group: "基本信息" },
-  { name: "as_of", label: "基准日", type: "text", group: "基本信息", placeholder: "留空默认 2025（最近完整年度）" },
+  { name: "as_of", label: "基准日（年度）", type: "select",
+    options: ["2015", "2016", "2017", "2018", "2019", "2020", "2021", "2022", "2023", "2024", "2025"], group: "基本信息" },
+  { name: "business_scenario", label: "经营情景（决定判定线值，系统会给出建议）", type: "select",
+    options: ["经营悲观", "经营正常", "经营乐观"], group: "基本信息" },
+  { name: "hedging_started", label: "套保业务状态（未开展只需填基本信息即可分析）", type: "select",
+    options: ["已开展", "未开展"], group: "基本信息" },
   { name: "direction", label: "敞口方向", type: "select", options: ["买入", "卖出"], group: "经营与敞口" },
   { name: "lithium_dependence", label: "商品依赖程度", type: "select", options: ["主原料", "辅料之一", "边缘"], group: "经营与敞口" },
   { name: "lithium_cost_ratio", label: "商品成本占比（0-1）", type: "number", group: "经营与敞口" },
   { name: "revenue_100m", label: "年营收（亿元）", type: "number", group: "经营与敞口" },
   { name: "cost_total_100m", label: "营业成本（亿元）", type: "number", group: "经营与敞口" },
   { name: "procurement_mode", label: "采购模式", type: "select", options: ["长协为主", "混合", "散单为主"], group: "经营与敞口" },
-  { name: "notional_end_100m", label: "期末名义金额（亿元）", type: "number", group: "套保情况", demo: true },
-  { name: "notional_purchased_100m", label: "本期购入名义金额（亿元）", type: "number", group: "套保情况", demo: true },
-  { name: "futures_ratio", label: "期货占衍生品比例（0-1）", type: "number", group: "套保情况", demo: true },
-  { name: "hedge_years_disclosed", label: "已披露套保年数", type: "number", group: "套保情况", demo: true },
-  { name: "hedge_years_required", label: "应披露套保年数", type: "number", group: "套保情况" },
-  { name: "authorized_notional_100m", label: "套保授权额度（亿元，公告口径）", type: "number", group: "套保情况" },
+  { name: "authorized_notional_100m", label: "公告口径：最高合约价值上限（亿元）", type: "number", group: "套保情况" },
+  { name: "authorized_margin_cap_100m", label: "公告口径：保证金及权利金上限（亿元）", type: "number", group: "套保情况" },
   { name: "hedge_system_disclosed", label: "套保制度披露", type: "select", options: ["无", "仅提及", "齐备"], group: "套保情况" },
   { name: "hedge_instruments", label: "套保工具（逗号分隔：期货,期权,掉期,远期）", type: "text", group: "套保情况" },
-  { name: "business_scenario", label: "经营情景（决定判定线值，系统会给出建议）", type: "select",
-    options: ["经营悲观", "经营正常", "经营乐观"], group: "基本信息" },
-  { name: "hedging_started", label: "套保业务状态（未开展只需填基本信息即可分析）", type: "select",
-    options: ["已开展", "未开展"], group: "基本信息" },
+  { name: "hedge_years_disclosed", label: "已披露套保年数", type: "number", group: "套保情况" },
+  { name: "hedge_years_required", label: "应披露套保年数（建议按监管口径填写）", type: "number", group: "套保情况" },
+  { name: "notional_end_100m", label: "企业自有：期末持仓名义金额（亿元，可不公开）", type: "number", group: "套保情况", demo: true },
+  { name: "notional_purchased_100m", label: "企业自有：本期购入名义金额（亿元，可不公开）", type: "number", group: "套保情况", demo: true },
+  { name: "futures_ratio", label: "企业自有：期货占衍生品比例（0-1）", type: "number", group: "套保情况", demo: true },
+  { name: "margin_used_100m", label: "企业自有：实际占用保证金（亿元，可不公开）", type: "number", group: "套保情况", demo: true },
+  { name: "target_coverage_ratio", label: "企业自有：目标覆盖率（0-1，可不公开）", type: "number", group: "套保情况", demo: true },
   { name: "debt_ratio", label: "资产负债率（0-1）", type: "number", group: "财务韧性" },
   { name: "gross_margin", label: "毛利率（0-1）", type: "number", group: "财务韧性" },
   { name: "ocf_to_revenue", label: "经营现金流/营收（0-1）", type: "number", group: "财务韧性" },
+  { name: "net_profit_100m", label: "净利润（亿元，选填）", type: "number", group: "补充财务数据" },
+  { name: "revenue_growth", label: "营收同比增速（0-1，选填）", type: "number", group: "补充财务数据" },
+  { name: "inventory_days", label: "存货周转天数（选填）", type: "number", group: "补充财务数据" },
+  { name: "current_ratio", label: "流动比率（选填）", type: "number", group: "补充财务数据" },
 ];
 
-const GROUPS = ["基本信息", "经营与敞口", "套保情况", "财务韧性"];
+const COMPANY_LIST = [
+  { code: "300750.SZ", name: "宁德时代新能源科技股份有限公司", py: "NDSD", short: "宁德时代" },
+  { code: "300014.SZ", name: "惠州亿纬锂能股份有限公司", py: "YWLN", short: "亿纬锂能" },
+  { code: "300207.SZ", name: "欣旺达电子股份有限公司", py: "XWD", short: "欣旺达" },
+  { code: "300769.SZ", name: "深圳市德方纳米科技股份有限公司", py: "DFNM", short: "德方纳米" },
+  { code: "301358.SZ", name: "湖南裕能新能源电池材料股份有限公司", py: "HNYN", short: "湖南裕能" },
+  { code: "688275.SH", name: "湖北万润新能源科技股份有限公司", py: "HBWR", short: "万润新能" },
+  { code: "002805.SZ", name: "山东丰元化学股份有限公司", py: "SDFY", short: "丰元化学" },
+  { code: "603906.SH", name: "江苏龙蟠科技股份有限公司", py: "JSKP", short: "龙蟠科技" },
+  { code: "300432.SZ", name: "四川富临精工股份有限公司", py: "SCLJ", short: "富临精工" },
+  { code: "300037.SZ", name: "深圳新宙邦科技股份有限公司", py: "SZXB", short: "新宙邦" },
+  { code: "002407.SZ", name: "多氟多新材料股份有限公司", py: "DFD", short: "多氟多" },
+  { code: "002074.SZ", name: "国轩高科股份有限公司", py: "GXGK", short: "国轩高科" },
+  { code: "300919.SZ", name: "中伟新材料股份有限公司", py: "ZWXCL", short: "中伟股份" },
+  { code: "002709.SZ", name: "广州天赐高新材料股份有限公司", py: "GZTC", short: "天赐材料" },
+  { code: "002738.SZ", name: "中矿资源集团股份有限公司", py: "ZKZY", short: "中矿资源" },
+];
+
+const GROUPS = ["基本信息", "经营与敞口", "套保情况", "财务韧性", "补充财务数据"];
 const API = "http://localhost:8000";
 
 type UploadedDoc = { filename: string; chars: number; scanned: boolean };
@@ -156,7 +183,6 @@ export default function AnalyzePage() {
     direction: "买入",
     lithium_dependence: "主原料",
     procurement_mode: "混合",
-    hedge_years_required: "3",
   });
   const [audience, setAudience] = useState<"analyst" | "boss">("analyst");
   const [result, setResult] = useState<AnalysisResult | null>(null);
@@ -272,9 +298,10 @@ export default function AnalyzePage() {
           <li>套期保值业务管理制度（如有）或其董事会/股东大会审议公告</li>
           <li>年度套期保值业务额度授权公告（即"不超过 XX 亿元"的授权公告）</li>
           <li>投资者关系活动记录表（如有，用于采购模式与套保策略佐证）</li>
+          <li>企业财务数据（如内部管理报表、成本明细表——年报已含三大报表，此项为可选补充）</li>
         </ul>
         <p className="mt-1.5 text-xs text-slate-400">
-          说明：上传资料视为已核实的企业自报数据；与左侧表单填写不一致时，以资料为准并在报告中注明。
+          说明：上传资料视为已核实的企业自报数据；与下方表单填写不一致时，以资料为准并在报告中注明。
         </p>
         <div className="mt-3 flex items-center gap-3">
           <input
@@ -336,8 +363,16 @@ export default function AnalyzePage() {
                       type={f.type === "number" ? "number" : "text"}
                       step="any"
                       value={values[f.name] ?? ""}
-                      onChange={(e) => setField(f.name, e.target.value)}
+                      onChange={(e) => {
+                        setField(f.name, e.target.value);
+                        if (f.name === "company_id") {
+                          const hit = COMPANY_LIST.find(
+                            (x) => x.code === e.target.value.trim());
+                          if (hit) setField("company_name", hit.name);
+                        }
+                      }}
                       placeholder={f.placeholder}
+                      list={f.list}
                       className={inputCls}
                     />
                   )}
@@ -346,6 +381,14 @@ export default function AnalyzePage() {
             </div>
           </fieldset>
         ))}
+
+        <datalist id="company-list">
+          {COMPANY_LIST.map((x) => (
+            <option key={x.code} value={x.code}>
+              {x.short}（{x.name}｜首字母 {x.py}）
+            </option>
+          ))}
+        </datalist>
 
         <div className="flex flex-wrap items-center gap-4 border-t border-slate-200 pt-4">
           <span className="text-sm text-slate-700">报告读者：</span>

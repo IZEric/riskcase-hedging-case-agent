@@ -94,7 +94,16 @@ class CompanyForm(BaseModel):
     notional_purchased_100m: float | None = None
     futures_ratio: float | None = None
     hedge_years_disclosed: int | None = None
-    hedge_years_required: int = 3
+    hedge_years_required: int | None = None   # v24：默认留空（用户填写），None → 连续性不折算
+    # v24 套保情况参数重设计（依据公告披露口径 + 企业自有不公开参数）
+    authorized_margin_cap_100m: float | None = None   # 公告口径：保证金及权利金上限（亿元）
+    margin_used_100m: float | None = None             # 企业自有：实际占用保证金（亿元，可不填）
+    target_coverage_ratio: float | None = None        # 企业自有：目标覆盖率（0-1，可不填）
+    # v24 财务韧性补充参数（选填，画像展示用，不进评分）
+    net_profit_100m: float | None = None              # 净利润（亿元）
+    revenue_growth: float | None = None               # 营收同比增速（0-1）
+    inventory_days: float | None = None               # 存货周转天数
+    current_ratio: float | None = None                # 流动比率
     # 框架 v2 新增（设计文档 §7）：套保治理披露组目标侧字段。
     # authorized 为公告现成数字（股东大会授权额度），填报负担低于翻附注找持仓；
     # 三字段均可缺（None → 对应 CG 指标 None，coverage 如实降级，不插补）。
