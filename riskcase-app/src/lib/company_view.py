@@ -124,6 +124,23 @@ def company_detail(company_id: str, store: dict, top_n: int = 4) -> dict | None:
     # v14 D2：套保策略画像（运行时实时推断，与案例库报告同源同规）
     from src.lib.hedge_strategy import infer_strategy
     strategy = infer_strategy(company_id, company, store)
+    # v15：套期保值信息三段（与策略画像同源——消除"画像说制度齐备、板块说暂未收录"的矛盾）
+    cg = (store.get("c_governance") or {}).get("companies") or {}
+    cg_rec = cg.get(company_id) or {}
+    sysd = (cg_rec.get("cg1_system") or {}).get("level")
+    sysd_sources = (cg_rec.get("cg1_system") or {}).get("sources") or []
+    ops = strategy.get("operations") or []
+    hedging_info = {
+        "system": ("公告披露设有套保管理制度"
+                    + ("（" + "、".join(s.get("title", "") for s in sysd_sources[:1]) + "）"
+                       if sysd_sources else "") + "。" if sysd == 1.0 else
+                   "公告中提及套保业务但未检索到制度文件名称。" if sysd == 0.5 else
+                   "暂未收录该企业的套保制度公开信息。"),
+        "process": (" ".join(ops) + ""
+                      if ops else
+                     f"公告逐年统计：连续披露 {strategy.get("structure", {}).get("consecutive_years")} 年套保方案。"),
+        "experience": "；".join(strategy.get("practices") or []) or "暂无可提炼的管理经验披露。",
+    }
 
     # 相似企业：以本企业为目标的引擎评分（自匹配剔除）
     form = _form_of(company, store)
@@ -186,6 +203,7 @@ def company_detail(company_id: str, store: dict, top_n: int = 4) -> dict | None:
             "overview_image": company.get("overview_image"),
             "metrics": metrics,
             "strategy": strategy,
+            "hedging_info": hedging_info,
             "data_gaps": gaps,
             "similar": similar}
 

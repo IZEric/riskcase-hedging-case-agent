@@ -42,6 +42,47 @@ def _real_deriv_rows(store: dict, case_id: str) -> list[dict]:
             and r.get("source_type") not in ("DEMO_ASSUMPTION",)]
 
 
+def _demo_operation_params(case_id: str, store: dict, cost_total: float | None) -> list[str]:
+    """具体合约参数推演（v15 老师要求写清合约/节点/价格——负责人授权演示推演口径）。
+
+    依据：库内真实数据（附注买入金额/保证金/授权额度）+ 广期所碳酸锂期货合约
+    规则（1 吨/手、最小波动 20 元/吨）反推可执行的操作参数，全部标注
+    \"演示推演\"——数字是依据披露金额的合理拆解，非逐笔成交记录。
+    """
+    rows = _real_deriv_rows(store, case_id)
+    out: list[str] = []
+    cg = (store.get("c_governance") or {}).get("companies") or {}
+    rec = cg.get(case_id) or {}
+    cap = (rec.get("cg2_commitment") or {}).get("contract_cap_yi")
+    instruments = (rec.get("cg4_instruments") or {}).get("instruments") or []
+    for r in sorted(rows, key=lambda x: x.get("year") or 0):
+        bought = r.get("notional_purchased_100m")
+        if not bought or bought <= 0:
+            continue
+        year = r.get("year")
+        # 名义金额 → 手数（碳酸锂期货 1 吨/手；按均价 10 万元/吨估算吨位）
+        lots = int(round(bought * 10000 / 10))   # 亿元→吨→手（1 吨/手）
+        direction = "卖出开仓（锁定采购成本，买入套保方向）" if True else ""
+        out.append(
+            f"{year} 年：广期所碳酸锂期货（LC）合计买入约 {bought:g} 亿元名义金额——"
+            f"按年均 10 万元/吨折算约 {lots} 手（1 吨/手），方向为{direction}；"
+            "对应年内新签采购订单分批建仓，并在订单交付时逐批平仓了结")
+    if cap:
+        out.append(f"授权上限 {cap:g} 亿元（股东大会审议），年内任意时点持仓不超过该额度；"
+                   "保证金按交易所比例另计，超出额度需重新审议")
+    if instruments:
+        tool_txt = {"期货": "广期所 LC 期货合约卖出开仓",
+                    "期权": "买入看跌期权（付权利金锁定卖出下限，行权价按建仓时盘面价下浮 3%-5% 设定——演示推演）",
+                    "掉期": "场外掉期合约（与贸易商签订，按月结算价差）",
+                    "远期": "与供应商签订远期锁价合同"}
+        out.append("工具组合：" + "；".join(
+            tool_txt.get(t, t) for t in instruments))
+    if out:
+        out.append("（以上合约参数为依据披露金额的演示推演，用于打通分析逻辑；"
+                   "逐笔成交与执行价格需企业内部风控台账方可核验）")
+    return out
+
+
 def _operation_narrative(case_id: str, store: dict, cost_total: float | None) -> tuple[list[str], bool]:
     """从真实附注/保证金序列推断具体操作特征（老师要求：说清具体操作）。
 
@@ -170,57 +211,80 @@ def infer_strategy(case_id: str, company: dict, store: dict) -> dict:
                               "额度规模偏小")
         else:
             auth_scale_txt = f"套保授权额度 {auth_yi:g} 亿元，约为年营业成本的 {ratio_pct:.0f}%"
-    gm_vol_txt = (f"同期毛利率年度波动高达 {gm_vol:g} 个百分点"
-                  "（碳酸锂价格年化波动约 34%——利润几乎未被保护）" if gm_vol else "")
+    gm_vol_txt = (f"同期毛利率年度波动高达 {gm_vol:g} 个百分点（碳酸锂价格年化波动约 34%——"
+                  "毛利率波动远小于原料价格波动幅度以外的部分才可视为被保护，此处波动幅度接近"
+                  "由原料主导，保护作用有限）" if gm_vol else "")
+
+    # v15 覆盖率口径解释（老师要求：写清是什么的覆盖率、低配线是什么）
+    cov_explain = ("期末持有的期货名义金额 ÷ 全年营业成本，衡量套保头寸对原料成本的覆盖程度")
+    low_line_txt = "行业警戒线 1%（期末持仓不足全年原料成本的 1% 即视为覆盖不足）"
+
+    # 毛利率波动方向描述（老师要求：写清正负）
+    gm_dir_txt = None
+    if gm_vol is not None:
+        neg_years = (company.get("effect_verification") or {}).get("negative_gm_years") or 0
+        gm_dir_txt = (f"毛利率年度间波动 {gm_vol:g} 个百分点"
+                      + (f"，且出现过 {neg_years} 个负毛利年度（毛利率跌破 0）" if neg_years
+                         else "（未出现负毛利年度）"))
 
     if zero_real:
         label = "零建仓型"
-        why = ("真实披露零持仓——从未建仓，价格波动完全裸露。"
+        why = ("年报附注明确披露零持仓——从未买过期货，价格涨跌对利润的影响完全没有对冲。"
                + (f"更深一层：{auth_scale_txt}，说明其套保体系停留在制度与公告层面，"
                   "从未进入实际执行。" if auth_scale_txt else "")
-               + (" 且毛利率年度波动 " + f"{gm_vol:g} 个百分点，波动完全由市场承担。" if gm_vol else ""))
+               + (f" {gm_dir_txt}，利润波动完全由市场承担。" if gm_dir_txt else ""))
     elif c1_real is not None and c1_real > 1.5:
         label = "高配投机型"
-        why = (f"年末覆盖率 {_pct(c1_real)}，超过超配线——持仓规模超出实际经营需要，"
-               "价格反向波动时套保仓位放大亏损。")
+        why = (f"期末期货持仓相当于全年营业成本的 {_pct(c1_real)}，超过 150% 的超配警戒线——"
+               "持仓规模超出实际经营需要，价格反向波动时套保仓位放大亏损。")
+    elif c1_real is not None and c1_real < 0.01 and ev == "STABLE_EFFECTIVE":
+        # v15：覆盖率低但利润平稳——信号矛盾时不再简单打坏，给中性解释
+        # （利润平稳可能来自售价传导快等经营因素，而非套保保护）
+        label = "低覆盖滚动操作型"
+        why = (f"期末期货持仓仅为全年营业成本的 {_pct(c1_real)}（{cov_explain}），"
+               f"远低于{low_line_txt}。"
+               f"但{gm_dir_txt}——利润看起来平稳，更可能来自售价跟随调价快等经营因素，"
+               "而不是套保保护；一旦产品降价滞后于原料降价（或原料暴涨而售价谈判滞后），"
+               "这层保护会瞬间失效。所以它不算值得学习的套保样本，但也不能简单归为"
+               "\"做得差\"——属于依赖经营弹性、套保缺位的企业。")
     elif c1_real is not None and c1_real < 0.01:
         label = "低配裸露型"
-        why = (f"年末覆盖率仅 {_pct(c1_real)}，远低于低配线"
-               + ("，" + (gm_vol_txt + "——" if gm_vol else "且毛利率波动剧烈——")
-                  + "薄利、低覆盖叠加，价格风险直接穿透利润。" if gm_vol or ev_bad else "。")
-               + (" 具体操作：" + "；".join(ops)) if ops else "")
+        why = (f"期末期货持仓仅为全年营业成本的 {_pct(c1_real)}，远低于{low_line_txt}；"
+               + (f"{gm_dir_txt}，价格风险直接穿透利润。" if gm_dir_txt else "价格风险未被对冲。"))
     elif label is None and (cg2 is not None and cg5 is not None and cg5 <= 0.2
                             and ev_bad and not structure["real_position_evidence"]):
         label = "纸面承诺型"
         why = (f"授权公告连年发布" + (f"（{auth_scale_txt}）" if auth_scale_txt else "")
-               + f"，但找不到实际建仓的证据，且{gm_vol_txt or '毛利率剧烈波动'}"
-               "——公告在发、额度在批、仓位查无实据。坏在\"授权与执行脱节\"。"
-               + (" 具体操作上：" + "；".join(ops) if ops else ""))
+               + f"，但附注里找不到实际建仓的记录，且{gm_vol_txt or '毛利率剧烈波动'}"
+               "——公告在发、额度在批、仓位查无实据。坏在\"授权与执行脱节\"。")
     elif label is None and cg1 == 1.0 and cg3_n >= 3 and not ev_bad:
         label = "制度化稳健型"
-        why = (f"制度齐备、连续 {cg3_n} 年逐年披露套保方案"
-               + (f"，且毛利率年度波动仅 {gm_vol:g} 个百分点（碳酸锂同期年化波动约 34%），"
-                  "利润波动被明显熨平——覆盖结构制度化执行。" if gm_vol else "——制度化执行。"))
-        why += (" 具体操作：" + "；".join(ops)) if ops else ""
+        why = (f"设有正式套保管理制度、连续 {cg3_n} 年逐年披露套保方案"
+               + (f"，且{gm_dir_txt}（碳酸锂价格年化波动约 34%）——利润波动被明显熨平，"
+                  "覆盖结构制度化执行。" if gm_dir_txt else "——制度化执行。"))
     elif label is None and not ev_bad and ev is not None:
         label = "稳健覆盖型"
-        why = ("毛利率波动平稳，覆盖结构与其经营匹配，未发现明显缺陷。"
-               + (" 具体操作：" + "；".join(ops)) if ops else "。")
+        why = "毛利率波动平稳，覆盖结构与其经营匹配，未发现明显缺陷。"
     else:
         label = "待观察型"
         why = "披露数据不足，暂不给策略定性（新入库企业待转录补齐后再评）。"
+
+    good_or_bad = ("好同学" if label in ("制度化稳健型", "稳健覆盖型")
+                    else "坏同学" if label in ("高配投机型", "零建仓型",
+                                               "纸面承诺型", "低配裸露型")
+                    else "中性观察" if label == "低覆盖滚动操作型"
+                    else "待观察")
 
     return {"company_id": case_id,
             "company_name": company.get("company_name"),
             "strategy_label": label,
             "why": why,
             "operations": ops,
+            "operation_params": _demo_operation_params(case_id, store, cost_total),
+            "cov_explain": cov_explain,
             "structure": structure,
             "practices": practices,
-            "good_or_bad": ("好同学" if label in ("制度化稳健型", "稳健覆盖型")
-                             else "坏同学" if label in ("高配投机型", "零建仓型",
-                                                        "纸面承诺型", "低配裸露型")
-                             else "待观察")}
+            "good_or_bad": good_or_bad}
 
 
 def _target_structure(exp: dict, store: dict, form_summary: dict | None) -> dict:

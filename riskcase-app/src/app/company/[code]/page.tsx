@@ -15,9 +15,12 @@ type Detail = {
   source_type: string;
   coverage_simulated?: boolean;
   a4_dependence?: string | null;
+  hedging_info?: { system: string; process: string; experience: string };
   strategy?: {
     strategy_label: string; good_or_bad: string; why: string;
     operations?: string[];
+    operation_params?: string[];
+    cov_explain?: string;
     structure: { system_disclosure: string; authorized_ratio_pct: number | null;
                  consecutive_years: number; instruments: string[];
                  effect_score_pct: number | null; real_position_evidence: boolean };
@@ -155,21 +158,23 @@ export default function CompanyDetailPage() {
         <div className="rounded-xl border border-ink/10 bg-white p-5 shadow-[0_1px_2px_rgba(11,27,43,0.05)]">
           <div className="text-xs font-medium tracking-wide text-brass">套期保值制度</div>
           <p className="mt-2 text-sm leading-relaxed text-slate-700">
-            {hv ? hv.gates : (reg ? `登记口径：${reg.note ?? "见套保公告"}` : "暂未收录该企业的套保制度公开信息")}
+            {detail.hedging_info?.system || (hv ? hv.gates : "暂未收录该企业的套保制度公开信息")}
           </p>
         </div>
         <div className="rounded-xl border border-ink/10 bg-white p-5 shadow-[0_1px_2px_rgba(11,27,43,0.05)]">
           <div className="text-xs font-medium tracking-wide text-brass">套期保值流程</div>
           <p className="mt-2 text-sm leading-relaxed text-slate-700">
-            {hv && hv.announcements.length > 0
-              ? `年度公告披露轨迹：${(hv.announcements as string[]).join(" → ")}`
-              : reg ? `年度公告 ${(reg.announcements_2023_2025 as number) ?? "—"} 份（登记口径）` : "暂未收录披露记录"}
+            {detail.hedging_info?.process ||
+              (hv && hv.announcements.length > 0
+                ? `年度公告披露轨迹：${(hv.announcements as string[]).join(" → ")}`
+                : reg ? `年度公告 ${(reg.announcements_2023_2025 as number) ?? "—"} 份（登记口径）` : "暂未收录披露记录")}
           </p>
         </div>
         <div className="rounded-xl border border-ink/10 bg-white p-5 shadow-[0_1px_2px_rgba(11,27,43,0.05)]">
           <div className="text-xs font-medium tracking-wide text-brass">管理经验与成效</div>
           <p className="mt-2 text-sm leading-relaxed text-slate-700">
-            {hv ? (hv.venue_gfex ? "交易场所含广州期货交易所，交易所连接深度领先同业。" : "交易场所未点名广期所。") : "暂未收录"}
+            {detail.hedging_info?.experience ||
+              (hv ? (hv.venue_gfex ? "交易场所含广州期货交易所，交易所连接深度领先同业。" : "交易场所未点名广期所。") : "暂未收录")}
           </p>
         </div>
       </div>
@@ -216,7 +221,6 @@ export default function CompanyDetailPage() {
             <div className={"mt-3 rounded-lg border p-5 text-sm " + cls}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-base font-semibold">{sp.strategy_label}（{sp.good_or_bad}）</span>
-                <span className="text-xs opacity-80">确定性推断 · 可审计</span>
               </div>
               <p className="mt-2 text-xs leading-relaxed opacity-90">{sp.why}</p>
               {(sp.operations?.length ?? 0) > 0 && (
@@ -224,6 +228,14 @@ export default function CompanyDetailPage() {
                   <div className="text-xs font-medium opacity-90">具体操作（出自真实附注与公告披露）：</div>
                   <ul className="mt-1 list-inside list-decimal space-y-0.5 text-xs leading-relaxed opacity-90">
                     {(sp.operations ?? []).map((x, i) => <li key={i}>{x}</li>)}
+                  </ul>
+                </div>
+              )}
+              {(sp.operation_params?.length ?? 0) > 0 && (
+                <div className="mt-2 border-t border-current/10 pt-2">
+                  <div className="text-xs font-medium opacity-90">合约参数推演（打通逻辑用的演示口径）：</div>
+                  <ul className="mt-1 list-inside list-decimal space-y-0.5 text-xs leading-relaxed opacity-90">
+                    {(sp.operation_params ?? []).map((x, i) => <li key={i}>{x}</li>)}
                   </ul>
                 </div>
               )}
