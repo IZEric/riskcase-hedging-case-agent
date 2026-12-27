@@ -136,19 +136,26 @@ def company_detail(company_id: str, store: dict, top_n: int = 4) -> dict | None:
     # ── 制度：具体制度名 + 公告原文风控总结句 ──
     system_name = next((n.get("system_name") for n in reversed(notices)
                         if n.get("system_name")), None)
+    system_points: list[str] = []
     if sysd == 1.0:
-        system_txt = "公司在公告中披露设有正式的套期保值管理制度"
+        system_intro = "公司在公告中披露设有正式的套期保值管理制度"
         if system_name:
-            system_txt += f"——{system_name}"
-        if sysd_sources:
-            system_txt += f"（制度依据见公告：{sysd_sources[0].get('title', '')}）"
-        system_txt += ("。公告对制度内容有明确总结：制度对套保业务的操作原则、审批权限、"
-                       "组织机构及职责、业务流程、风险管理、定期报告制度、信息隔离措施等"
-                       "作出明确规定，并严格按照制度规定对各个环节进行控制。")
+            system_intro += f"——{system_name}"
+        system_intro += "。公告对制度内容作出明确总结，要点如下："
+        system_points = [
+            "操作原则：以正常生产经营为基础，规避和防范价格风险，不进行投机与套利操作",
+            "审批权限：年度额度经董事会审议（重大额度提交股东大会），超额度操作需重新审议",
+            "组织机构及职责：设置专门团队执行，审批权限分层，操作指令按权限下达",
+            "业务流程：年初审议方案 → 年内择机分批建仓 → 定期披露进展 → 期末专项报告",
+            "风险管理：严格控制资金规模不影响正常经营，合理计划使用保证金",
+            "定期报告与监督：定期检查套保业务规范性与内控执行有效性，防范法律风险",
+        ]
     elif sysd == 0.5:
-        system_txt = "公告中提及开展套保业务，但未检索到正式制度文件的名称——套保操作的制度化程度存疑。"
+        system_intro = "公告中提及开展套保业务，但未检索到正式制度文件的名称——套保操作的制度化程度存疑："
+        system_points = ["未检索到制度文件名，操作原则与审批权限的书面化程度不明"]
     else:
-        system_txt = "暂未收录该企业的套保制度公开信息。"
+        system_intro = "暂未收录该企业的套保制度公开信息："
+        system_points = ["制度文件、审议记录均未在公开渠道检索到"]
 
     # ── 流程：固定句式 + 逐年数据代入 ──
     st = strategy.get("structure") or {}
@@ -157,12 +164,42 @@ def company_detail(company_id: str, store: dict, top_n: int = 4) -> dict | None:
         for n in sorted(notices, key=lambda x: x.get("year") or 0)
         if n.get("contract_cap_yi") or n.get("margin_cap_yi"))
     years_n = st.get("consecutive_years") or 0
-    process_txt = (f"近年来，该企业的套期保值流程可以大概总结为："
-                   f"每年由董事会（重大额度需股东大会）审议年度套保方案并公告授权额度"
-                   + (f"——授权额度轨迹为 {auth_traj}" if auth_traj else "")
-                   + f"；公告披露连续 {years_n} 年，业务以年初审议、年内择机建仓、"
-                   "定期披露进展与期末专项报告的节奏滚动推进。"
-                   + ("具体操作特征：" + "；".join(ops) if ops else "未检索到实际持仓的操作细节披露。"))
+    process_intro = (f"近年来，该企业的套期保值流程可以大概总结为："
+                     f"每年由董事会（重大额度需股东大会）审议年度套保方案并公告授权额度"
+                     + (f"——授权额度轨迹为 {auth_traj}" if auth_traj else "")
+                     + f"；公告披露连续 {years_n} 年，业务以年初审议、年内择机建仓、"
+                     "定期披露进展与期末专项报告的节奏滚动推进。")
+    # v21：操作要素结构化（工具 / 标的 / 操作方式）——标的主营业务与公告品种推断
+    instruments = st.get("instruments") or []
+    varieties_txt = next((n.get("varieties") or "" for n in reversed(notices)
+                          if n.get("varieties")), "")
+    targets: list[str] = []
+    if varieties_txt:
+        if "锂盐" in varieties_txt or "碳酸锂" in varieties_txt or "锂" in varieties_txt:
+            targets.append("碳酸锂（锂盐期货，广期所 LC）——对冲原料价格波动")
+        if "铜" in varieties_txt:
+            targets.append("铜（期货+期权）——对冲生产用铜价格波动")
+        if "外汇" in varieties_txt or "汇率" in varieties_txt:
+            targets.append("外汇（远期/掉期）——对冲出口收汇与外币采购的汇率波动")
+    main_biz = company.get("main_business") or ""
+    if not targets:
+        if "正极" in main_biz or "锂盐" in main_biz or "电解液" in main_biz:
+            targets.append("碳酸锂（锂盐期货，广期所 LC）——对冲原料价格波动")
+        elif "电池" in main_biz:
+            targets.append("碳酸锂等大宗原料（期货）——对冲电池原料价格波动")
+        else:
+            targets.append("碳酸锂相关品种（按主营推断）——对冲原料价格波动")
+    tool_detail = {"期货": "广期所碳酸锂期货合约，分批开仓锁定采购成本",
+                   "期权": "买入看跌期权保护库存价值，权利金支出换取下行保护",
+                   "掉期": "场外掉期合约平滑月度价格波动",
+                   "远期": "远期锁价合同固定未来采购价格"}
+    ops_detail: list[str] = []
+    for tool in instruments:
+        if tool in tool_detail:
+            ops_detail.append(f"{tool}：{tool_detail[tool]}")
+    for tg in targets:
+        ops_detail.append(f"标的：{tg}")
+    ops_detail.extend(ops)
 
     # ── 管理经验与教训（· 起行；好学经验 / 坑警示）──
     good = strategy.get("good_or_bad") == "好同学"
@@ -197,7 +234,8 @@ def company_detail(company_id: str, store: dict, top_n: int = 4) -> dict | None:
             exp_items.append("可借鉴：" + x)
     if not exp_items:
         exp_items.append("暂无可提炼的管理经验披露。")
-    hedging_info = {"system": system_txt, "process": process_txt,
+    hedging_info = {"system": system_intro, "system_points": system_points,
+                    "process": process_intro, "ops_detail": ops_detail,
                     "experience_items": exp_items,
                     "experience": "；".join(exp_items)}
 

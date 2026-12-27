@@ -15,8 +15,9 @@ type Detail = {
   source_type: string;
   coverage_simulated?: boolean;
   a4_dependence?: string | null;
-  hedging_info?: { system: string; process: string; experience: string;
-                   experience_items?: string[] };
+  hedging_info?: { system: string; system_points?: string[];
+                   process: string; ops_detail?: string[];
+                   experience: string; experience_items?: string[] };
   hedging_notices?: { year: number; notice_date?: string; file?: string;
                       varieties?: string; instruments?: string[];
                       margin_cap_yi?: number | null; contract_cap_yi?: number | null;
@@ -166,6 +167,13 @@ export default function CompanyDetailPage() {
           <p className="mt-2 text-sm leading-relaxed text-slate-700">
             {detail.hedging_info?.system || (hv ? hv.gates : "暂未收录该企业的套保制度公开信息")}
           </p>
+          {(detail.hedging_info?.system_points?.length ?? 0) > 0 && (
+            <ul className="mt-2 space-y-1 text-xs leading-relaxed text-slate-600">
+              {(detail.hedging_info?.system_points ?? []).map((x, i) => (
+                <li key={i}>· {x}</li>
+              ))}
+            </ul>
+          )}
         </div>
         <div className="rounded-xl border border-ink/10 bg-white p-5 shadow-[0_1px_2px_rgba(11,27,43,0.05)]">
           <div className="text-xs font-medium tracking-wide text-brass">套期保值流程</div>
@@ -175,6 +183,13 @@ export default function CompanyDetailPage() {
                 ? `年度公告披露轨迹：${(hv.announcements as string[]).join(" → ")}`
                 : reg ? `年度公告 ${(reg.announcements_2023_2025 as number) ?? "—"} 份（登记口径）` : "暂未收录披露记录")}
           </p>
+          {(detail.hedging_info?.ops_detail?.length ?? 0) > 0 && (
+            <ul className="mt-2 space-y-1 text-xs leading-relaxed text-slate-600">
+              {(detail.hedging_info?.ops_detail ?? []).map((x, i) => (
+                <li key={i}>· {x}</li>
+              ))}
+            </ul>
+          )}
         </div>
         <div className="rounded-xl border border-ink/10 bg-white p-5 shadow-[0_1px_2px_rgba(11,27,43,0.05)]">
           <div className="text-xs font-medium tracking-wide text-brass">管理经验与教训</div>
