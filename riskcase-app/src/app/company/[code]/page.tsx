@@ -150,11 +150,7 @@ export default function CompanyDetailPage() {
           {detail.overview ? (
             <p>{detail.overview}</p>
           ) : (
-            <p>
-              {detail.company_name}（{detail.company_id}）的{detail.main_business}
-              为其主营业务；基准期 {detail.period}，碳酸锂为其
-              {detail.a4_dependence ?? "原材料"}，敞口位于{dirWord}。
-            </p>
+            <p>企业简介待补充。</p>
           )}
         </div>
       </div>
@@ -299,31 +295,6 @@ export default function CompanyDetailPage() {
           </>
         );
       })()}
-
-      <h2 className="mt-8 text-base font-semibold">相似企业</h2>
-      <div className="mt-3 space-y-2">
-        {detail.similar.map((s) => (
-          <Link
-            key={s.company_id}
-            href={`/company/${encodeURIComponent(s.company_id)}`}
-            className="block cursor-pointer rounded-lg border border-slate-200 bg-white p-4 transition-colors hover:border-cyan-600"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <div className="font-medium text-slate-900">{s.company_name}</div>
-              <div className="text-sm font-medium text-cyan-700">
-                相似度 {s.score == null ? "未定级" : `${Math.round(s.score * 100)}%`}
-              </div>
-            </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded bg-slate-100">
-              <div className="h-full rounded bg-cyan-500"
-                   style={{ width: `${Math.round((s.score ?? 0) * 100)}%` }} />
-            </div>
-            <div className="mt-2 text-xs text-slate-500">
-              {s.band ?? "—"} · {s.action ?? ""}
-            </div>
-          </Link>
-        ))}
-      </div>
 
       {isAdmin && detail.data_gaps.length > 0 && (
         <>
