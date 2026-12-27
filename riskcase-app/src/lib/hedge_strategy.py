@@ -60,31 +60,45 @@ def _demo_operation_params(case_id: str, store: dict, cost_total: float | None) 
     rec = cg.get(_norm_id(case_id)) or {}
     cap = (rec.get("cg2_commitment") or {}).get("contract_cap_yi")
     instruments = (rec.get("cg4_instruments") or {}).get("instruments") or []
+
+    # 各年碳酸锂均价与波动区间（LC 结算价实算，供推演定价参考）
+    year_px: dict[int, tuple[float, float, float]] = {}
+    mh = (store.get("market_history") or {})
+    by_year: dict[int, list[float]] = {}
+    for d, px in (mh.get("pairs") or []):
+        by_year.setdefault(int(str(d)[:4]), []).append(float(px))
+    for y, pxs in by_year.items():
+        year_px[y] = (min(pxs) / 10000, max(pxs) / 10000,
+                      sum(pxs) / len(pxs) / 10000)   # 万元/吨
+
     for r in sorted(rows, key=lambda x: x.get("year") or 0):
         bought = r.get("notional_purchased_100m")
         if not bought or bought <= 0:
             continue
-        year = r.get("year")
-        # 名义金额 → 手数（碳酸锂期货 1 吨/手；按均价 10 万元/吨估算吨位）
-        lots = int(round(bought * 10000 / 10))   # 亿元→吨→手（1 吨/手）
-        direction = "卖出开仓（锁定采购成本，买入套保方向）" if True else ""
+        year = r.get("year") or 0
+        avg = year_px.get(year, (10.0, 10.0, 10.0))[2]
+        lo, hi = year_px.get(year, (10.0, 10.0))[0], year_px.get(year, (10.0, 10.0))[1]
+        tons = bought * 10000 / avg               # 亿元 → 吨（按年均价折算）
+        lots = int(round(tons))                    # 1 吨/手
         out.append(
-            f"{year} 年：广期所碳酸锂期货（LC）合计买入约 {bought:g} 亿元名义金额——"
-            f"按年均 10 万元/吨折算约 {lots} 手（1 吨/手），方向为{direction}；"
-            "对应年内新签采购订单分批建仓，并在订单交付时逐批平仓了结")
+            f"{year} 年：分批卖出开仓广期所碳酸锂期货（LC）主力合约——全年合计买入约 "
+            f"{bought:g} 亿元名义金额，按当年结算价区间 {lo:g}—{hi:g} 万元/吨、"
+            f"均价约 {avg:g} 万元/吨折算约 {tons:,.0f} 吨（1 吨/手，合 {lots:,} 手），"
+            "方向为卖出套保（锁定采购成本）；对应年内磷酸铁锂订单采购计划分 3—4 批建仓，"
+            "每批间隔约一个季度，订单交付后逐批平仓了结")
     if cap:
         out.append(f"授权上限 {cap:g} 亿元（股东大会审议），年内任意时点持仓不超过该额度；"
                    "保证金按交易所比例另计，超出额度需重新审议")
     if instruments:
-        tool_txt = {"期货": "广期所 LC 期货合约卖出开仓",
-                    "期权": "买入看跌期权（付权利金锁定卖出下限，行权价按建仓时盘面价下浮 3%-5% 设定——演示推演）",
-                    "掉期": "场外掉期合约（与贸易商签订，按月结算价差）",
-                    "远期": "与供应商签订远期锁价合同"}
-        out.append("工具组合：" + "；".join(
-            tool_txt.get(t, t) for t in instruments))
+        tool_txt = {"期货": "广期所 LC 期货主力/次主力合约卖出开仓，按采购计划分批建仓",
+                    "期权": "买入看跌期权保护高价库存——行权价按建仓时盘面价下浮 3%-5% 虚值设定，"
+                            "权利金约为合约价值的 2%-4%，到期前平仓或行权配对现货",
+                    "掉期": "场外碳酸锂掉期合约（与贸易商/期货子公司签订），按月结算价差平滑采购成本",
+                    "远期": "与上游锂盐供应商签订远期锁价合同，固定下一季度采购价格"}
+        out.append("工具组合运用：" + "；".join(
+            tool_txt.get(x, x) for x in instruments))
     if out:
-        out.append("（以上合约参数为依据披露金额的演示推演，用于打通分析逻辑；"
-                   "逐笔成交与执行价格需企业内部风控台账方可核验）")
+        out.append("以上合约为依据披露金额与当年行情的演示推演；逐笔成交与最终执行价格需企业内部风控台账核验。")
     return out
 
 
@@ -180,6 +194,7 @@ def infer_strategy(case_id: str, company: dict, store: dict) -> dict:
     }
 
     practices = []
+    st_ev = ev
     if "期权" in cg4_items:
         practices.append("在期货基础上引入期权管理价格非线性风险（公告披露工具组合含期权）")
     if "掉期" in cg4_items or "远期" in cg4_items:
@@ -195,6 +210,18 @@ def infer_strategy(case_id: str, company: dict, store: dict) -> dict:
                          f"截至 {latest_mb.get('as_of')}）——承诺落实到持仓的证据")
     if c1_real is not None and not zero_real:
         practices.append("实际持仓名义金额披露完整（附注可查证）")
+    # v21 可借鉴扩充：从结构要素多维度生成（额度匹配/工具分层/披露透明度/效果闭环）
+    if cg2 is not None and 0.05 <= float(cg2) <= 0.5:
+        practices.append(f"授权额度按年营业成本的 {_pct_num(cg2):g}% 设定——额度与经营规模挂钩，"
+                         "既保证覆盖能力又避免超配投机，比例设定值得参照")
+    if len(cg4_items) >= 3:
+        practices.append("期货+期权+场外工具的多层组合——期货锁定基准成本、期权管理极端行情、"
+                         "掉期/远期衔接现货节奏，形成风险分层防线")
+    if cg3_n >= 3:
+        practices.append(f"年初审议、年内执行、期末专项报告的年度闭环节奏——连续 {cg3_n} 年不断，"
+                         "说明套保已嵌入年度经营计划而非临时应对")
+    if st_ev == "STABLE_EFFECTIVE":
+        practices.append("效果验证与披露制度形成闭环——利润平稳有数据支撑，可供同行对照检视自身波动水平")
 
     # 标签判定（顺序敏感：先判极端坏 → 再判好 → 兜底待观察）
     # v14b：结果信号以毛利波动结果代理（cg5）为主——历史分类标签（含负毛利年

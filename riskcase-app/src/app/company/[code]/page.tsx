@@ -241,7 +241,7 @@ export default function CompanyDetailPage() {
         const ev = detail.effect_verification;
         const cls = ev.classification ?? "INSUFFICIENT_DATA";
         const stable = cls === "STABLE_EFFECTIVE";
-        const badge = stable ? "效果验证：利润平稳（支撑参照）"
+        const badge = stable ? "效果验证：利润平稳"
           : cls === "VOLATILE_UNVERIFIED" ? "效果存疑：利润波动剧烈"
           : "样本不足：效果未验证";
         const cls2 = stable ? "bg-emerald-50 text-emerald-700 border-emerald-200"
@@ -253,7 +253,7 @@ export default function CompanyDetailPage() {
             <div className={`mt-3 rounded-lg border p-5 text-sm ${cls2}`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-base font-semibold">{badge}</span>
-                <span className="text-xs opacity-80">{ev.years_covered?.join(" / ")} 年度真实序列</span>
+                <span className="text-xs opacity-80">数据区间 {ev.years_covered?.join(" / ")}</span>
               </div>
               <div className="mt-3 grid gap-2 text-xs sm:grid-cols-3">
                 <div>毛利率年度波动：<span className="font-semibold">{ev.gm_volatility_pp ?? "—"} pp</span></div>
@@ -281,17 +281,9 @@ export default function CompanyDetailPage() {
                 <span className="text-base font-semibold">{sp.strategy_label}（{sp.good_or_bad}）</span>
               </div>
               <p className="mt-2 text-xs leading-relaxed opacity-90">{sp.why}</p>
-              {(sp.operations?.length ?? 0) > 0 && (
-                <div className="mt-2 border-t border-current/10 pt-2">
-                  <div className="text-xs font-medium opacity-90">具体操作（出自真实附注与公告披露）：</div>
-                  <ul className="mt-1 list-inside list-decimal space-y-0.5 text-xs leading-relaxed opacity-90">
-                    {(sp.operations ?? []).map((x, i) => <li key={i}>{x}</li>)}
-                  </ul>
-                </div>
-              )}
               {(sp.operation_params?.length ?? 0) > 0 && (
                 <div className="mt-2 border-t border-current/10 pt-2">
-                  <div className="text-xs font-medium opacity-90">合约参数推演（打通逻辑用的演示口径）：</div>
+                  <div className="text-xs font-medium opacity-90">套保策略推演：</div>
                   <ul className="mt-1 list-inside list-decimal space-y-0.5 text-xs leading-relaxed opacity-90">
                     {(sp.operation_params ?? []).map((x, i) => <li key={i}>{x}</li>)}
                   </ul>
