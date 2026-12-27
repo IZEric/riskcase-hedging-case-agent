@@ -258,8 +258,11 @@ def build_learning_advice(exp: dict, result: dict, store: dict) -> dict:
         bp = profiles[benchmark["company_id"]]
         st = bp["structure"]
         diffs = []
+        # 标杆的实际操作叙述（若有真实附注/保证金证据）进建议
+        if bp.get("operations"):
+            diffs.append("它的实际操作：" + "；".join(bp["operations"]))
         if target.get("authorized_ratio_pct") is not None and st.get("authorized_ratio_pct") is not None:
-            diffs.append(f"授权承诺强度：您 {target['authorized_ratio_pct']:g}% vs 它 {st['authorized_ratio_pct']:g}%"
+            diffs.append(f"套保额度占年成本比例：您 {target['authorized_ratio_pct']:g}% vs 它 {st['authorized_ratio_pct']:g}%"
                          + ("（您偏低——可评估提升授权规模）" if target["authorized_ratio_pct"] < st["authorized_ratio_pct"]
                             else "（您不低——关键在执行落实）"))
         if st.get("consecutive_years"):

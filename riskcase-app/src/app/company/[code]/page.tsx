@@ -17,6 +17,7 @@ type Detail = {
   a4_dependence?: string | null;
   strategy?: {
     strategy_label: string; good_or_bad: string; why: string;
+    operations?: string[];
     structure: { system_disclosure: string; authorized_ratio_pct: number | null;
                  consecutive_years: number; instruments: string[];
                  effect_score_pct: number | null; real_position_evidence: boolean };
@@ -218,11 +219,19 @@ export default function CompanyDetailPage() {
                 <span className="text-xs opacity-80">确定性推断 · 可审计</span>
               </div>
               <p className="mt-2 text-xs leading-relaxed opacity-90">{sp.why}</p>
+              {(sp.operations?.length ?? 0) > 0 && (
+                <div className="mt-2 border-t border-current/10 pt-2">
+                  <div className="text-xs font-medium opacity-90">具体操作（出自真实附注与公告披露）：</div>
+                  <ul className="mt-1 list-inside list-decimal space-y-0.5 text-xs leading-relaxed opacity-90">
+                    {(sp.operations ?? []).map((x, i) => <li key={i}>{x}</li>)}
+                  </ul>
+                </div>
+              )}
               <div className="mt-3 grid gap-2 text-xs sm:grid-cols-4">
                 <div>制度：{sp.structure.system_disclosure}</div>
-                <div>授权承诺强度：{sp.structure.authorized_ratio_pct != null ? sp.structure.authorized_ratio_pct + "%" : "—"}</div>
+                <div>套保额度占年成本：{sp.structure.authorized_ratio_pct != null ? sp.structure.authorized_ratio_pct + "%" : "未披露"}</div>
                 <div>连续披露：{sp.structure.consecutive_years} 年</div>
-                <div>工具：{sp.structure.instruments?.join("、") || "—"}</div>
+                <div>工具组合：{sp.structure.instruments?.join("、") || "未披露"}</div>
               </div>
               {sp.practices.length > 0 && (
                 <div className="mt-3 border-t border-current/10 pt-2.5">
