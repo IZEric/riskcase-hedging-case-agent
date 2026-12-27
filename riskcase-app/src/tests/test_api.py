@@ -11,6 +11,11 @@ FAKE_RESULT = {
                  "red_line_status": "clear"},
     "matches": [], "referenceable": [], "not_referenceable": [], "background": [],
     "advice": "建议：……（经营者语言）", "data_gaps": ["案例方 德方纳米：名义金额未披露"],
+    "strategy_learning": {"advice": [
+        {"role": "标杆结构（向它学什么）", "company": "德方纳米", "label": "制度化稳健型",
+         "structure": {}, "diffs": [], "practices": [], "wording": "向德方纳米学习：制度化执行"},
+        {"role": "反面结构（避免什么）", "company": "湖南裕能", "label": "纸面承诺型",
+         "why": "授权与执行脱节", "wording": "避免湖南裕能：授权与执行脱节"}]},
 }
 
 ADMIN = {"username": "admin", "password": "rc-admin-2026"}
@@ -81,7 +86,7 @@ def test_analyze_returns_dual_reports(client):
     body = r.json()
     assert r.status_code == 200
     assert body["report_boss"] != body["report_analyst"]
-    assert "反面教材" in body["report_analyst"] or "不可参照" in body["report_analyst"]
+    assert "敞口判断" in body["report_analyst"]   # v25 结构断言
 
 
 def test_ask_requires_login_and_works(client):

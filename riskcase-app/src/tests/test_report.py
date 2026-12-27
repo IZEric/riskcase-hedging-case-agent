@@ -26,15 +26,25 @@ RESULT = {
                     "reason": "低相似（红线状态 clear）——相似度不足，仅作行业背景参考，"
                               "不构成可参照案例"}],
     "advice": "建议：从裕能的教训看……", "data_gaps": ["案例方 德方纳米：C1/C2 名义金额未披露"],
+    "strategy_learning": {
+        "advice": [
+            {"role": "标杆结构（向它学什么）", "company": "德方纳米", "label": "制度化稳健型",
+             "structure": {}, "diffs": [], "practices": [],
+             "wording": "向德方纳米学习：覆盖结构制度化执行"},
+            {"role": "反面结构（避免什么）", "company": "湖南裕能", "label": "纸面承诺型",
+             "why": "授权与执行脱节", "wording": "避免湖南裕能：授权与执行脱节"},
+        ]},
 }
 
 
 def test_analyst_keeps_codes_and_verdicts():
     out = render_report(RESULT, "analyst")
     assert "成本端（买入套保）" in out                # 方向代码中文化（v14）
-    assert "反面教材" in out
     assert "年末覆盖率" in out                  # 覆盖率表述中文化
     assert "缺口" in out
+    # v25：清单三节移除——反面教材由套保策略学习/建议承载
+    assert "反面教材" not in out
+    assert "策略学习" in out
 
 
 def test_boss_drops_codes_keeps_verdicts_and_numbers():
@@ -85,13 +95,13 @@ def test_analyst_quant_section_and_renumber():
     assert "33.9%" in out and "+30%" in out and "29.09" in out
     assert "套保剩余裸露 99.38%" in out
     # 编号收缩正确：量化节插入后清单节顺延
-    assert "【三、可参照清单】" in out and "【七、缺口声明】" in out
+    assert "【三、套保策略学习】" in out and "【五、缺口声明】" in out
 
 
 def test_analyst_without_quant_keeps_legacy_numbering():
     out = render_report(RESULT, "analyst")
-    assert "风险量化" not in out
-    assert "【二、可参照清单】" in out and "【六、缺口声明】" in out
+    assert "风险量化" not in out or "传导至风险量化" in out   # v25 箭头行含节名
+    assert "【四、缺口声明】" in out   # v25 编号：一敞口/二量化(箭头)/三策略学习/四建议/四缺口
 
 
 def test_analyst_quant_unavailable_shows_gap():

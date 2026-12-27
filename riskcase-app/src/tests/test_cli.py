@@ -57,6 +57,11 @@ def _fake_analysis():
         }],
         "background": [],
         "advice": "若参照德方纳米的披露口径，则……（演示替身建议文本）",
+    "strategy_learning": {"advice": [
+        {"role": "标杆结构（向它学什么）", "company": "德方纳米", "label": "制度化稳健型",
+         "structure": {}, "diffs": [], "practices": [], "wording": "向德方纳米学习：制度化执行"},
+        {"role": "反面结构（避免什么）", "company": "湖南裕能", "label": "纸面承诺型",
+         "why": "授权与执行脱节", "wording": "避免湖南裕能：授权与执行脱节"}]},
         "data_gaps": ["目标侧期货占比（C3）未填报，置 null"],
     }
 
@@ -79,13 +84,11 @@ def test_analyze_prints_exposure_lists_and_gaps(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert rc == 0
     assert "成本端（买入套保）" in out             # 方向代码中文化（v14）
-    assert "反面教材" in out or "正面参考" in out
+    assert "敞口判断" in out   # v25 结构断言
     assert "缺口" in out
     # 控制器裁定 1：可参照含 band/分数/理由；不可参照含反面教材理由——
     # C1 数值与红线线值
-    assert "相似度分档" in out and "综合评分" in out and "理由" in out   # v14 中文化
-    assert "反面教材" in out
-    assert "C1=" in out
+    assert "敞口判断" in out and "缺口声明" in out   # v25 清单节移除后结构断言
     assert "红线线值" in out
     # 建议段（brief：清单 → 建议 → 缺口声明）
     assert "分析建议" in out and "演示替身建议文本" in out

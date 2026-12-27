@@ -205,7 +205,7 @@ def _render_analyst(result: dict, risk_quant: dict | None = None,
     secs: list[tuple[str, str, list[str]]] = [
         ("敞口判断", "",
          [f"- 敞口方向：{exp.get('direction') or '?'}——{_DIRECTION_CN.get(exp.get('direction_code') or '', '未判定')}",
-          f"- 覆盖率：年末覆盖率 {_pct(exp.get('c1'))}、年内动用覆盖率 {_pct(exp.get('c2'))}",
+          f"- 覆盖率（期末期货持仓名义金额 ÷ 全年营业成本）：年末 {_pct(exp.get('c1'))}、年内动用 {_pct(exp.get('c2'))}",
           f"- 红线线值：{_red_line_values()}（案例方客观判定用默认线）",
           f"- 目标自身红线状态：{_rl_cn(exp.get('red_line_status')) if exp.get('red_line_status') else '未判定'}"]
          + _scenario_lines(exp)),
@@ -228,13 +228,9 @@ def _render_analyst(result: dict, risk_quant: dict | None = None,
                      [scenario_anchor["wording"]
                       + (f"  涉及企业：{'、'.join(str(c.get('company_name')) for c in (scenario_anchor.get('companies') or []))}"
                          if scenario_anchor.get("companies") else "")]))
+    # v25：参照清单三节移除（负责人指示）——参照重点由"套保策略学习"承载
+    # （案例企业的经验/教训在策略学习节逐家展开，清单式罗列不再重复）
     secs += [
-        ("可参照清单", "（正面参考 / 未定级，可参照其披露与操作）",
-         _analyst_list(result.get("referenceable") or [])),
-        ("不可参照清单", "（反面教材警示：以下操作触红线，不可参照）",
-         _analyst_list(result.get("not_referenceable") or [])),
-        ("行业背景备查", "（相似度或数据不足，不构成可参照案例）",
-         _analyst_list(result.get("background") or [])),
         ("分析建议", "", [_THIN, (result.get("advice") or "").strip() or "暂无数据"]),
     ]
     gaps = result.get("data_gaps") or []
@@ -254,9 +250,17 @@ def _render_analyst(result: dict, risk_quant: dict | None = None,
                      f"字段仿真：{fields_txt}"]
         ds_lines.append(f"- 口径声明：{ds.get('declaration', '')}")
         secs.append(("数据说明", "（真实与仿真分类列明）", ds_lines))
+    # 节间箭头（逻辑传导可视化）
+    ARROW_AFTER = {
+        "敞口判断": "↓　敞口与情景，传导至风险量化",
+        "风险量化": "↓　量化结果，对照案例策略的经验与教训",
+        "套保策略学习": "↓　经验教训，汇入分析建议",
+    }
     for i, (title, suffix, lines) in enumerate(secs):
         out.append(("" if i == 0 else "\n") + f"【{_CN_NUM[i]}、{title}】{suffix}")
         out += lines
+        if title in ARROW_AFTER:
+            out.append(f"\n　　　　{ARROW_AFTER[title]}\n")
     return "\n".join(out)
 
 
