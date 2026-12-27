@@ -17,6 +17,7 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1] / "riskcase-app"
 ARCH = APP / "data_raw" / "local_archive"
+TXT_SRC = APP / "data" / "company_notice_txt"
 
 RE_MARGIN = re.compile(r"保证金及权利金上限[^不]{0,160}不超过人民币?\s*([0-9][0-9,.]*)\s*亿元")
 RE_MARGIN2 = re.compile(r"保证金最高额度不超过[^人]{0,80}人民币\s*([0-9][0-9,.]*)\s*亿元")
@@ -85,38 +86,73 @@ def extract_instruments(raw: str | None) -> list[str]:
     return out
 
 
+def _load_txt_docs(txt_dir: Path) -> dict:
+    """WIND 转录 txt 文档池：{code: [{file, title, date, text}]}。"""
+    out: dict = {}
+    if not txt_dir.exists():
+        return out
+    for tx in sorted(txt_dir.glob("*.txt")):
+        code = tx.name.split("_")[0]
+        full = tx.read_text(encoding="utf-8")
+        body = full.split("【URL】", 1)[-1].split("\n", 1)[-1]
+        title_m = re.search(r"【公告标题】([^\n]+)", full)
+        date_m = re.search(r"【发布日期】([^\n]+)", full)
+        out.setdefault(code, []).append({
+            "file": tx.name,
+            "title": title_m.group(1).strip() if title_m else tx.name,
+            "date": date_m.group(1).strip() if date_m else "",
+            "text": body})
+    return out
+
+
 def main():
     comp_path = APP / "data" / "companies.json"
     comps = json.loads(comp_path.read_text(encoding="utf-8"))
-    report = []
+    txt_docs = _load_txt_docs(APP / "data" / "company_notice_txt")
+
+    # 文档池：本地 PDF 提取（local_archive）+ WIND 转录 txt，按公司前缀合并
+    pool: dict[str, list[dict]] = {}
     for f in sorted(ARCH.glob("*.json")):
-        cid = f.stem
-        docs = json.loads(f.read_text(encoding="utf-8"))
+        if f.name.startswith("_"):
+            continue
+        code = f.stem.split(".")[0]
+        pool.setdefault(code, []).extend(json.loads(f.read_text(encoding="utf-8")))
+    for code, docs in txt_docs.items():
+        pool.setdefault(code, []).extend(docs)
+
+    report = []
+    for code in sorted(pool):
+        cid_full = next((c.get("company_id") for c in comps.get("companies", [])
+                         if str(c.get("company_id") or "").split(".")[0] == code), code)
         notices = []
-        for doc in docs:
-            text = doc.get("text") or ""
-            # v16：按内容识别套保授权公告（本地 PDF 归档存在文件名错位）；
-            # 无年度表述的公告由 parse_notice 回退发布日期推断
+        for doc in pool[code]:
+            text = doc.get("text") or doc.get("content") or ""
             if not re.search(r"套期保值", text) or not re.search(r"保证金", text):
                 continue
-            # 排除词只看标题区（正文常合法提及"不涉及募集资金""《XX制度》"等）
             if re.search(r"可行性分析报告|核查意见|专项报告|审计机构|问询函", text[:300]):
                 continue
-            title_m = re.search(r'关于[^\n]{4,60}?公告', text[:400])
-            name = title_m.group(0) if title_m else doc.get("file", "")
+            title_m = re.search(r"关于[^\n]{4,60}?公告", text[:400])
+            name = title_m.group(0) if title_m else doc.get("title") or doc.get("file", "")
             n = parse_notice(text, doc.get("file", ""), title=name)
             if n and (n["margin_cap_yi"] or n["contract_cap_yi"]):
                 n["instruments"] = extract_instruments(n.get("instruments_raw"))
                 notices.append(n)
-        notices.sort(key=lambda x: x["year"])
-        target = next((c for c in comps["companies"]
-                       if str(c.get("company_id") or "").split(".")[0] == cid), None)
+        # 去重（同年度同金额同工具视为同一公告的多源版本，保留信息最全的一条）
+        uniq: dict = {}
+        for n in notices:
+            k = (n["year"], n["contract_cap_yi"], n["margin_cap_yi"])
+            if k not in uniq or len(json.dumps(n, ensure_ascii=False)) > len(json.dumps(uniq[k], ensure_ascii=False)):
+                uniq[k] = n
+        notices = sorted(uniq.values(), key=lambda x: x["year"])
+        target = next((c for c in comps.get("companies", [])
+                       if str(c.get("company_id") or "").split(".")[0] == code), None)
         if target is not None:
             target["hedging_notices"] = notices
-        report.append((cid, len(notices), [f"{n['year']}年:{n['contract_cap_yi']}亿/{n['margin_cap_yi']}亿/{'+'.join(n['instruments'])}" for n in notices]))
+        report.append((code, len(notices),
+                       [f"{n['year']}年:{n['contract_cap_yi']}亿/{n['margin_cap_yi']}亿/{'+'.join(n.get('instruments') or [])}" for n in notices]))
     comp_path.write_text(json.dumps(comps, ensure_ascii=False, indent=2), encoding="utf-8")
-    for cid, n, detail in report:
-        print(cid, f"{n} 份公告入库")
+    for code, n, detail in report:
+        print(code, f"{n} 份公告入库")
         for d in detail:
             print("   ", d)
 

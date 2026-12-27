@@ -204,6 +204,7 @@ def company_detail(company_id: str, store: dict, top_n: int = 4) -> dict | None:
             "metrics": metrics,
             "strategy": strategy,
             "hedging_info": hedging_info,
+            "hedging_notices": company.get("hedging_notices") or [],
             "data_gaps": gaps,
             "similar": similar}
 

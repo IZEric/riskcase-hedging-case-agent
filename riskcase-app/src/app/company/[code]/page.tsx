@@ -16,6 +16,11 @@ type Detail = {
   coverage_simulated?: boolean;
   a4_dependence?: string | null;
   hedging_info?: { system: string; process: string; experience: string };
+  hedging_notices?: { year: number; notice_date?: string; file?: string;
+                      varieties?: string; instruments?: string[];
+                      margin_cap_yi?: number | null; contract_cap_yi?: number | null;
+                      rolling?: boolean; authorization_period?: string;
+                      funding_source?: string; review_process?: string }[];
   strategy?: {
     strategy_label: string; good_or_bad: string; why: string;
     operations?: string[];
@@ -178,6 +183,35 @@ export default function CompanyDetailPage() {
           </p>
         </div>
       </div>
+
+      {(detail.hedging_notices?.length ?? 0) > 0 && (
+        <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <table className="w-full border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-50 text-slate-500">
+                <th className="px-3 py-2 text-left font-medium">授权年度</th>
+                <th className="px-3 py-2 text-left font-medium">保证金及权利金上限</th>
+                <th className="px-3 py-2 text-left font-medium">最高合约价值上限</th>
+                <th className="px-3 py-2 text-left font-medium">交易工具</th>
+                <th className="px-3 py-2 text-left font-medium">额度规则</th>
+                <th className="px-3 py-2 text-left font-medium">公告出处</th>
+              </tr>
+            </thead>
+            <tbody>
+              {detail.hedging_notices!.map((n) => (
+                <tr key={String(n.year) + String(n.notice_date)} className="border-t border-slate-100">
+                  <td className="px-3 py-2 font-medium text-slate-800">{n.year} 年度</td>
+                  <td className="px-3 py-2 tabular-nums">{n.margin_cap_yi != null ? n.margin_cap_yi + " 亿元" : "—"}</td>
+                  <td className="px-3 py-2 tabular-nums">{n.contract_cap_yi != null ? n.contract_cap_yi + " 亿元" : "—"}</td>
+                  <td className="px-3 py-2">{n.instruments?.join("、") || "—"}</td>
+                  <td className="px-3 py-2">{n.rolling ? "额度可循环滚动使用" : "—"}</td>
+                  <td className="px-3 py-2 text-slate-400">{n.file?.slice(0, 40)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {detail.effect_verification && (() => {
         const ev = detail.effect_verification;
