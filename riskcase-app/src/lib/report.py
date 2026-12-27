@@ -95,7 +95,7 @@ def _scenario_lines(exp: dict) -> list[str]:
     sug = sc.get("suggest") or {}
     if sug.get("note"):
         out.append(f"- 系统建议：{sug['note']}"
-                   + (f"（当前选择：{sug['suggested']}，以用户选择为准）" if sug.get("suggested") else "（以用户选择为准）"))
+                   + (f"（系统建议情景：{sug['suggested']}，最终以用户选择为准）" if sug.get("suggested") else "（以用户选择为准）"))
     return out
 
 
