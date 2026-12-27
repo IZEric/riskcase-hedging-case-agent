@@ -10,17 +10,18 @@ import { API_BASE, apiFetch, getRole, useRequireAuth } from "@/lib/auth-client";
 type FieldDef = {
   name: string;
   label: string;
-  type: "text" | "number" | "select";
+  type: "text" | "number" | "select" | "chips";
   options?: string[];
   group: string;
   demo?: boolean;
   placeholder?: string;
   list?: string;
+  hint?: string;
 };
 
 const FIELDS: FieldDef[] = [
-  { name: "company_id", label: "证券代码（输入代码或名称可补全）", type: "text", group: "基本信息", list: "company-list" },
-  { name: "company_name", label: "企业全称（选择候选后自动带出）", type: "text", group: "基本信息" },
+  { name: "company_id", label: "证券代码", type: "text", group: "基本信息", list: "company-list" },
+  { name: "company_name", label: "企业全称", type: "text", group: "基本信息" },
   { name: "commodity", label: "商品品种", type: "select", options: ["碳酸锂", "黄金"], group: "基本信息" },
   { name: "main_business", label: "主营业务", type: "text", group: "基本信息" },
   { name: "as_of", label: "基准日（年度）", type: "select",
@@ -30,29 +31,29 @@ const FIELDS: FieldDef[] = [
   { name: "hedging_started", label: "套保业务状态（未开展只需填基本信息即可分析）", type: "select",
     options: ["已开展", "未开展"], group: "基本信息" },
   { name: "direction", label: "敞口方向", type: "select", options: ["买入", "卖出"], group: "经营与敞口" },
-  { name: "lithium_dependence", label: "商品依赖程度", type: "select", options: ["主原料", "辅料之一", "边缘"], group: "经营与敞口" },
-  { name: "lithium_cost_ratio", label: "商品成本占比（0-1）", type: "number", group: "经营与敞口" },
+  { name: "lithium_dependence", label: "商品依赖程度", type: "select", options: ["主原料", "辅料之一", "边缘"], group: "经营与敞口", hint: "主原料=该商品成本占营业成本高、直接影响利润；辅料之一=有一定影响；边缘=影响很小" },
+  { name: "lithium_cost_ratio", label: "商品成本占比（0-1）", type: "number", group: "经营与敞口", hint: "该商品的采购成本占总营业成本的份额。例如：全年营业成本 100 亿元，其中碳酸锂采购 30 亿元，则填 0.30" },
   { name: "revenue_100m", label: "年营收（亿元）", type: "number", group: "经营与敞口" },
   { name: "cost_total_100m", label: "营业成本（亿元）", type: "number", group: "经营与敞口" },
-  { name: "procurement_mode", label: "采购模式", type: "select", options: ["长协为主", "混合", "散单为主"], group: "经营与敞口" },
-  { name: "authorized_notional_100m", label: "公告口径：最高合约价值上限（亿元）", type: "number", group: "套保情况" },
-  { name: "authorized_margin_cap_100m", label: "公告口径：保证金及权利金上限（亿元）", type: "number", group: "套保情况" },
-  { name: "hedge_system_disclosed", label: "套保制度披露", type: "select", options: ["无", "仅提及", "齐备"], group: "套保情况" },
-  { name: "hedge_instruments", label: "套保工具（逗号分隔：期货,期权,掉期,远期）", type: "text", group: "套保情况" },
+  { name: "procurement_mode", label: "采购模式", type: "select", options: ["长协为主", "混合", "散单为主"], group: "经营与敞口", hint: "长协为主=以长期协议锁价采购为主；混合=长协与现货市价采购并存；散单为主=按市价逐单采购" },
+  { name: "authorized_notional_100m", label: "最高合约价值上限（亿元）", type: "number", group: "套保情况" },
+  { name: "authorized_margin_cap_100m", label: "保证金及权利金上限（亿元）", type: "number", group: "套保情况" },
+  { name: "hedge_system_disclosed", label: "套保制度披露", type: "select", options: ["无", "仅提及", "齐备"], group: "套保情况", hint: "齐备 = 公告披露了正式制度文件（如《套期保值业务管理制度》）；仅提及 = 公告提到开展套保但未见制度文件；无 = 未披露任何制度信息" },
+  { name: "hedge_instruments", label: "套保工具", type: "chips", group: "套保情况" },
   { name: "hedge_years_disclosed", label: "已披露套保年数", type: "number", group: "套保情况" },
   { name: "hedge_years_required", label: "应披露套保年数（建议按监管口径填写）", type: "number", group: "套保情况" },
-  { name: "notional_end_100m", label: "企业自有：期末持仓名义金额（亿元，可不公开）", type: "number", group: "套保情况", demo: true },
-  { name: "notional_purchased_100m", label: "企业自有：本期购入名义金额（亿元，可不公开）", type: "number", group: "套保情况", demo: true },
-  { name: "futures_ratio", label: "企业自有：期货占衍生品比例（0-1）", type: "number", group: "套保情况", demo: true },
-  { name: "margin_used_100m", label: "企业自有：实际占用保证金（亿元，可不公开）", type: "number", group: "套保情况", demo: true },
-  { name: "target_coverage_ratio", label: "企业自有：目标覆盖率（0-1，可不公开）", type: "number", group: "套保情况", demo: true },
+  { name: "notional_end_100m", label: "期末持仓名义金额（亿元）", type: "number", group: "套保情况", demo: true },
+  { name: "notional_purchased_100m", label: "本期购入名义金额（亿元）", type: "number", group: "套保情况", demo: true },
+  { name: "futures_ratio", label: "期货占衍生品比例（0-1）", type: "number", group: "套保情况", demo: true },
+  { name: "margin_used_100m", label: "实际占用保证金（亿元，可选）", type: "number", group: "套保情况", demo: true },
+  { name: "target_coverage_ratio", label: "目标覆盖率（0-1，可选）", type: "number", group: "套保情况", demo: true },
   { name: "debt_ratio", label: "资产负债率（0-1）", type: "number", group: "财务韧性" },
   { name: "gross_margin", label: "毛利率（0-1）", type: "number", group: "财务韧性" },
-  { name: "ocf_to_revenue", label: "经营现金流/营收（0-1）", type: "number", group: "财务韧性" },
-  { name: "net_profit_100m", label: "净利润（亿元，选填）", type: "number", group: "补充财务数据" },
-  { name: "revenue_growth", label: "营收同比增速（0-1，选填）", type: "number", group: "补充财务数据" },
-  { name: "inventory_days", label: "存货周转天数（选填）", type: "number", group: "补充财务数据" },
-  { name: "current_ratio", label: "流动比率（选填）", type: "number", group: "补充财务数据" },
+  { name: "ocf_to_revenue", label: "经营现金流净额 ÷ 营业收入", type: "number", group: "财务韧性" },
+  { name: "net_profit_100m", label: "净利润（亿元，可选）", type: "number", group: "财务数据" },
+  { name: "revenue_growth", label: "营收同比增速（可选）", type: "number", group: "财务数据" },
+  { name: "inventory_days", label: "存货周转天数（可选）", type: "number", group: "财务数据" },
+  { name: "current_ratio", label: "流动比率（可选）", type: "number", group: "财务数据" },
 ];
 
 const COMPANY_LIST = [
@@ -73,14 +74,15 @@ const COMPANY_LIST = [
   { code: "002738.SZ", name: "中矿资源集团股份有限公司", py: "ZKZY", short: "中矿资源" },
 ];
 
-const GROUPS = ["基本信息", "经营与敞口", "套保情况", "财务韧性", "补充财务数据"];
+const GROUPS = ["基本信息", "经营与敞口", "套保情况", "财务韧性", "财务数据"];
 const API = "http://localhost:8000";
 
 type UploadedDoc = { filename: string; chars: number; scanned: boolean };
 
 type AnalysisFlow = {
   company_profile: {
-    identity: { company_name: string; company_id: string; commodity: string; period: string };
+    identity: { company_name: string; company_id: string; commodity: string; period: string;
+                overview?: string; lead?: string };
     business: { main_business: string; commodity_dependence: string; procurement_mode: string;
                 hedging_status: { c1: number | null; c2: number | null; red_line_status: string } };
     financial: { item: string; value: string | null; source: string }[];
@@ -297,8 +299,8 @@ export default function AnalyzePage() {
           <li>最近两个年度的年度报告——用于营业成本构成、衍生品投资情况表、主要客户与供应商</li>
           <li>套期保值业务管理制度（如有）或其董事会/股东大会审议公告</li>
           <li>年度套期保值业务额度授权公告（即"不超过 XX 亿元"的授权公告）</li>
-          <li>投资者关系活动记录表（如有，用于采购模式与套保策略佐证）</li>
-          <li>企业财务数据（如内部管理报表、成本明细表——年报已含三大报表，此项为可选补充）</li>
+          <li>投资者关系活动记录表（如有，用于佐证采购模式与套保策略）</li>
+          <li>其他企业财务数据（如内部管理报表、成本明细表，可选）</li>
         </ul>
         <p className="mt-1.5 text-xs text-slate-400">
           说明：上传资料视为已核实的企业自报数据；与下方表单填写不一致时，以资料为准并在报告中注明。
@@ -344,10 +346,36 @@ export default function AnalyzePage() {
             <div className="grid gap-4 sm:grid-cols-2">
               {FIELDS.filter((f) => f.group === group).map((f) => (
                 <label key={f.name} className="block text-sm">
-                  <span className="text-slate-700">
+                  <span className="text-slate-700" title={f.hint ?? ""}>
                     {f.label}
+                    {f.hint && (
+                      <span aria-hidden="true" className="ml-1 cursor-help text-cyan-600" title={f.hint}>?</span>
+                    )}
                   </span>
-                  {f.type === "select" ? (
+                  {f.type === "chips" ? (
+                    <div className="flex flex-wrap gap-2">
+                      {["期货", "期权", "掉期", "远期", "其他衍生品"].map((tool) => {
+                        const cur = (values[f.name] ?? "").split(",").filter(Boolean);
+                        const selected = cur.includes(tool);
+                        const cls = selected
+                          ? "border-cyan-600 bg-cyan-50 text-cyan-700"
+                          : "border-slate-300 text-slate-500 hover:border-cyan-400";
+                        return (
+                          <button
+                            key={tool}
+                            type="button"
+                            onClick={() => {
+                              const next = selected ? cur.filter((x) => x !== tool) : [...cur, tool];
+                              setField(f.name, next.join(","));
+                            }}
+                            className={"cursor-pointer rounded-full border px-3 py-1 text-xs transition-colors " + cls}
+                          >
+                            {tool}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : f.type === "select" ? (
                     <select
                       value={values[f.name] ?? ""}
                       onChange={(e) => setField(f.name, e.target.value)}
@@ -475,6 +503,21 @@ export default function AnalyzePage() {
                   </div>
                 </div>
               </div>
+              {(f.company_profile.identity.lead || f.company_profile.identity.overview) && (
+                <div className="mt-4 rounded-lg border border-cyan-100 bg-cyan-50/40 p-4">
+                  <div className="text-xs font-medium text-cyan-700">企业是谁</div>
+                  {f.company_profile.identity.lead && (
+                    <p className="mt-1 text-sm leading-relaxed text-slate-800">
+                      {f.company_profile.identity.lead}
+                    </p>
+                  )}
+                  {f.company_profile.identity.overview && (
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                      {f.company_profile.identity.overview}
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="mt-4 rounded-lg bg-slate-50 p-3.5">
                 <div className="text-xs font-medium text-brass">画像结论</div>
                 <p className="mt-1 text-sm leading-relaxed text-slate-700">{f.company_profile.conclusion}</p>

@@ -74,7 +74,16 @@ def build_company_profile(exp: dict, store: dict) -> dict:
             break
 
     # v14 C1：规模分位 + 利润缓冲（画像风险承受力——老师问题 1 的改进）
-    rev_all = sorted((r.get("revenue_100m") or 0) for r in fin_rows if r.get("revenue_100m"))
+    # 每家企业取最新年度营收（同一企业多年行会导致分位重复计数）
+    latest_rev_by: dict[str, float] = {}
+    for r in fin_rows:
+        if r.get("revenue_100m") is not None:
+            cid_r = r.get("company_id")
+            if cid_r not in latest_rev_by or (r.get("year") or 0) > 0:
+                cur = latest_rev_by.get(cid_r)
+                if cur is None or (r.get("year") or 0) >= 0:
+                    latest_rev_by[cid_r] = max(cur or 0, r["revenue_100m"])
+    rev_all = sorted(latest_rev_by.values())
     my_rev = (latest_fin.get("revenue_100m") or 0) if latest_fin else 0
     rank = (sum(1 for x in rev_all if x < my_rev) + 1) if my_rev else None
     scale_note = ("营收规模待补" if not rank else
@@ -115,11 +124,27 @@ def build_company_profile(exp: dict, store: dict) -> dict:
         conclusion_parts.append("企业尚未开展套保业务——覆盖率按 0 计（明确未建仓），"
                                 "红线触发属完全裸露警示，建议按\"从零建立套保体系\"路线推进")
 
+    # v26：画像补"企业是谁"叙述（负责人反馈：看完不知道宁德时代是怎样的企业）
+    company_rec = next((c for c in (store.get("companies") or [])
+                        if c.get("company_id") == exp.get("company_id")), {})
+    overview_txt = company_rec.get("overview") or ""
+    latest_np = latest_fin.get("net_profit_100m") if latest_fin else None
+    lead = None
+    if my_rev:
+        lead = (f"{exp.get('company_name')}，{company_rec.get('main_business') or '主营业务见概况'}。"
+                f"基准年营收 {my_rev:g} 亿元（案例库第 {rank} 位）"
+                + (f"、净利润 {latest_np:g} 亿元" if latest_np is not None else "")
+                + f"、毛利率 {_pct(gm_now)}；碳酸锂为其{ind.get('A4') or '原材料'}"
+                + (f"（成本占比约 {_pct(b1_now)}，年采购成本约 {round(b1_now * (latest_fin.get('cost_total_100m') or 0), 1)} 亿元）"
+                   if b1_now else "") + "。")
+
     return {
         "identity": {"company_name": exp.get("company_name"),
                       "company_id": exp.get("company_id"),
                       "commodity": exp.get("commodity"),
-                      "period": exp.get("as_of")},
+                      "period": exp.get("as_of"),
+                      "overview": overview_txt,
+                      "lead": lead},
         "business": {"main_business": exp.get("target", {}).get("indicators", {}).get("A4") and
                       (next((c.get("main_business") for c in store.get("companies", [])
                              if c.get("company_id") == exp.get("company_id")), None) or "—"),
