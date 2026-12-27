@@ -148,8 +148,9 @@ def build_company_profile(exp: dict, store: dict) -> dict:
     else:
         hedge_plain = (f"套保覆盖程度约为全年营业成本的 {_pct(exp.get('c1'))}——处于合理区间。")
 
+    form_biz = (exp.get("target", {}).get("form_summary", {}) or {}).get("main_business")
     lead_parts = [
-        f"{exp.get('company_name')}主营{ind.get('main_business') or exp.get('target', {}).get('form_summary', {}).get('main_business') or '——'}",
+        f"{exp.get('company_name')}主营{form_biz or company_rec.get('main_business') or '——'}",
         f"基准年营业收入 {_pct(None) if not ind.get('B2') else f'{float(ind["B2"]):g} 亿元'}、"
         f"营业成本 {_pct(None) if not exp.get('target', {}).get('cost_total_100m') else f'{float(exp["target"]["cost_total_100m"]):g} 亿元'}",
     ]
