@@ -295,14 +295,6 @@ export default function CompanyDetailPage() {
                 <div>连续披露：{sp.structure.consecutive_years} 年</div>
                 <div>工具组合：{sp.structure.instruments?.join("、") || "未披露"}</div>
               </div>
-              {sp.practices.length > 0 && (
-                <div className="mt-3 border-t border-current/10 pt-2.5">
-                  <div className="text-xs font-medium opacity-90">可学习做法（均出自公开披露）：</div>
-                  <ul className="mt-1 list-inside list-decimal space-y-0.5 text-xs leading-relaxed opacity-90">
-                    {sp.practices.map((x, i) => <li key={i}>{x}</li>)}
-                  </ul>
-                </div>
-              )}
             </div>
           </>
         );
