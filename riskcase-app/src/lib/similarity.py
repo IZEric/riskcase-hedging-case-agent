@@ -403,10 +403,11 @@ def _year_of(value):
 # ---------------------------------------------------------------------------
 
 def _case_cg(store: dict, case_id: str) -> dict:
-    """案例企业治理记录：c_governance.companies[case_id]，缺失 → {}（如实缺口）。"""
+    """案例企业治理记录：c_governance.companies[case_id]，缺失 → {}（如实缺口）。
+    v16：键归一——c_governance 表键为交易所前缀，case_id 可能为完整 ID。"""
     cg = store.get("c_governance") or {}
     companies = cg.get("companies") or {}
-    rec = companies.get(case_id)
+    rec = companies.get(str(case_id).split(".")[0])
     return rec if isinstance(rec, dict) else {}
 
 

@@ -173,8 +173,8 @@ def test_split_matches_follows_task5_trio(store):
     # _target 版 E1=0.40（手动 fixture）与 run_analysis 版（市场注入 0.1729）
     # 在反面教材内部排序差一位（德方/龙蟠换位）——同列不同序，均按实算留痕
     assert [e["company_id"] for e in split["not_referenceable"]] == \
-        ["300769.SZ", "301358.SZ", "300432.SZ", "002709.SZ", "688275.SH",
-         "603906.SH", "002805.SZ"]
+        ["300769.SZ", "301358.SZ", "300432.SZ", "002709.SZ", "603906.SH",
+         "002805.SZ"]
     # v12（框架 v2，2026-12-26）：C 维换血治理披露组 + 纸面套保调制 → 分流重构：
     # 可参照列 = 治理与结果双优（国轩/中伟/欣旺达/亿纬/宁德/新宙邦）；反面教材 =
     # 红线 hit（裕能/富临）+ 纸面套保警告（万润/龙蟠/德方/天赐/丰元：授权承诺
@@ -182,10 +182,10 @@ def test_split_matches_follows_task5_trio(store):
     # 多氟多低相似入 background；中矿卖出端出局备查
     assert [e["company_id"] for e in split["referenceable"]] == \
         ["002074.SZ", "300207.SZ", "300919.SZ", "300750.SZ", "300014.SZ",
-         "300037.SZ"]
+         "688275.SH", "300037.SZ"]
     not_ref_ids = [e["company_id"] for e in split["not_referenceable"]]
     assert not_ref_ids[1:3] == ["301358.SZ", "300432.SZ"]   # 红线反面教材（德方仿真 hit 调制后并列在前段）
-    for paper in ("688275.SH", "603906.SH", "002709.SZ", "002805.SZ"):   # 德方仿真 C1 hit → 红线反面教材（不再纸面调制）
+    for paper in ("603906.SH", "002709.SZ", "002805.SZ"):
         e = next(x for x in split["not_referenceable"] if x["company_id"] == paper)
         assert e.get("paper_hedge_warning")                # 纸面套保标记在案
         assert "纸面套保警告" in e["reason"]
@@ -241,11 +241,11 @@ def test_run_analysis_form_run_restores_task5_trio(store):
     # 警告 5 家（万润/龙蟠/德方/天赐/丰元）；可参照 = 治理与结果双优 6 家
     # （与 split_matches 版同构——表单 CG 值经 target 组装走同一条评分链路）
     assert [e["company_id"] for e in r["not_referenceable"]] == \
-        ["300769.SZ", "301358.SZ", "300432.SZ", "002709.SZ", "688275.SH",
-         "603906.SH", "002805.SZ"]
+        ["300769.SZ", "301358.SZ", "300432.SZ", "002709.SZ", "603906.SH",
+         "002805.SZ"]
     assert [e["company_id"] for e in r["referenceable"]] == \
         ["002074.SZ", "300207.SZ", "300919.SZ", "300750.SZ", "300014.SZ",
-         "300037.SZ"]
+         "688275.SH", "300037.SZ"]
     background_ids = [e["company_id"] for e in r["background"]]
     assert "002407.SZ" in background_ids                   # 多氟多低相似 → 行业背景
     assert "002738.SZ" in background_ids                   # 中矿 coverage 不足 → 备查

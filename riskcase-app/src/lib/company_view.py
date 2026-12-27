@@ -126,7 +126,7 @@ def company_detail(company_id: str, store: dict, top_n: int = 4) -> dict | None:
     strategy = infer_strategy(company_id, company, store)
     # v15：套期保值信息三段（与策略画像同源——消除"画像说制度齐备、板块说暂未收录"的矛盾）
     cg = (store.get("c_governance") or {}).get("companies") or {}
-    cg_rec = cg.get(company_id) or {}
+    cg_rec = cg.get(str(company_id).split(".")[0]) or {}
     sysd = (cg_rec.get("cg1_system") or {}).get("level")
     sysd_sources = (cg_rec.get("cg1_system") or {}).get("sources") or []
     ops = strategy.get("operations") or []

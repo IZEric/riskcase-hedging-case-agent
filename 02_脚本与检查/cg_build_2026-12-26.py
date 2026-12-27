@@ -29,8 +29,12 @@ OUT = APP / "data" / "c_governance.json"
 WINDOW = range(2021, 2027)
 
 
+BASE_YEAR = 2025   # v16：画像/治理数据的基准年——CG2 以基准年公告为准（负责人
+                   # 指正：裕能 2025 公告为合约 15 亿/保证金 10 亿，此前误取 2026 的 30 亿）
+
+
 def latest_value(rows: list[dict], key: str) -> dict | None:
-    """按年度倒序找第一个有值项。"""
+    """基准年有值取基准年；否则按年度倒序找第一个有值项。"""
     by_year = defaultdict(list)
     for r in rows:
         by_year[r["year"]].append(r)
@@ -46,14 +50,16 @@ def latest_value(rows: list[dict], key: str) -> dict | None:
 def main():
     fin = json.loads((APP / "data" / "financials.json").read_text(encoding="utf-8"))
     fin_rows = fin.get("financials", fin)
+    comps = json.loads((APP / "data" / "companies.json").read_text(encoding="utf-8"))
     # 最新年度成本（优先 REAL；DEMO 标注）
     cost_by = {}
     for r in fin_rows:
         if r.get("cost_total_100m") is not None:
-            cur = cost_by.get(r["company_id"])
+            key = str(r["company_id"]).split(".")[0]   # v16 键归一
+            cur = cost_by.get(key)
             if cur is None or (r["year"], r["source_type"] == "REAL") > (cur["year"], cur["real"]):
-                cost_by[r["company_id"]] = {"year": r["year"], "cost": r["cost_total_100m"],
-                                            "real": r["source_type"] == "REAL"}
+                cost_by[key] = {"year": r["year"], "cost": r["cost_total_100m"],
+                                "real": r["source_type"] == "REAL"}
 
     # C-G5 已算表（若存在则复用，否则现算）
     prev = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
@@ -63,9 +69,11 @@ def main():
     for f in sorted(RAW.glob("*.json")):
         if f.name.startswith("_"):
             continue
-        cid = f.stem
+        cid = f.stem.split(".")[0]     # v16：f.stem 为完整 ID（002074.SZ.json），归一为前缀
         raw = json.loads(f.read_text(encoding="utf-8"))
         rows = E.extract_v2(raw.get("items") or [])
+        target = next((c for c in comps.get("companies", [])
+                       if str(c.get("company_id") or "").split(".")[0] == cid), {})
         if not rows:
             table[cid] = {"gaps": ["公告检索无套保相关披露，C-G1~G4 全缺口"]}
             continue
@@ -78,25 +86,41 @@ def main():
                "sources": [{"title": r["title"], "date": r["date"]}
                             for r in rows if r["has_system"]][:2]}
 
-        # C-G2 承诺强度（合约优先 → 保证金兜底 → None）
+        # C-G2 承诺强度（基准年公告优先 → WIND 转录最近年度 → 保证金兜底）
+        notice = next((n for n in reversed(target.get("hedging_notices") or [])
+                       if n.get("year") == BASE_YEAR
+                       and (n.get("contract_cap_yi") or n.get("margin_cap_yi"))), None)
         contract = latest_value(rows, "comm_contract_cap_yi")
         margin = latest_value(rows, "comm_margin_cap_yi")
         cost_info = cost_by.get(cid)
         cg2 = {"contract_cap_yi": None, "margin_cap_yi": None, "cap_year": None,
                "cap_kind": None, "cost_total_100m": None, "ratio": None,
                "cost_is_demo": None, "gaps": []}
-        pick = contract or margin
-        if contract:
+        pick = None
+        if notice:
+            pick = {"value_yi": notice.get("contract_cap_yi") or notice.get("margin_cap_yi"),
+                    "year": notice["year"]}
+            cg2["contract_cap_yi"] = notice.get("contract_cap_yi")
+            cg2["margin_cap_yi"] = notice.get("margin_cap_yi")
+            cg2["cap_year"] = notice["year"]
+            cg2["cap_kind"] = "contract" if notice.get("contract_cap_yi") else "margin"
+            cg2["source"] = {"title": notice.get("file"), "date": notice.get("notice_date")}
+            cg2["rolling"] = notice.get("rolling")
+            cg2["source_type"] = "REAL_LOCAL_PDF"
+        elif contract:
+            pick = contract
             cg2["contract_cap_yi"] = contract["value_yi"]
             cg2["cap_year"] = contract["year"]
             cg2["cap_kind"] = "contract"
             cg2["source"] = contract["source"]
-        elif margin:
-            cg2["margin_cap_yi"] = margin["value_yi"]
-            cg2["cap_year"] = margin["year"]
-            cg2["cap_kind"] = "margin"
-            cg2["note"] = "仅披露保证金口径，未换算合约口径"
-            cg2["source"] = margin["source"]
+        if pick is None:
+            pick = margin
+            if margin:
+                cg2["margin_cap_yi"] = margin["value_yi"]
+                cg2["cap_year"] = margin["year"]
+                cg2["cap_kind"] = "margin"
+                cg2["note"] = "仅披露保证金口径，未换算合约口径"
+                cg2["source"] = margin["source"]
         else:
             cg2["gaps"].append("商品衍生品授权额度未检索到（仅外汇或其他口径）")
         if pick and cost_info:
@@ -113,10 +137,13 @@ def main():
                "score": round(min(n_years, 3) / 3, 4),
                "note": "承接 v1 C4 语义：已披露年数/应披露 3 年（窗口 2021-2026）"}
 
-        # C-G4 工具结构
-        instruments = sorted({i for r in rows for i in r["instruments"]})
+        # C-G4 工具结构（基准年公告原文优先——如裕能 2025 公告"期货、期权、远期"）
+        notice_inst = next((n.get("instruments") for n in reversed(target.get("hedging_notices") or [])
+                            if n.get("year") == BASE_YEAR and n.get("instruments")), None)
+        instruments = sorted(set(notice_inst or []) | {i for r in rows for i in r["instruments"]})
         cg4 = {"instruments": instruments, "n": len(instruments),
-               "score": round(len(instruments) / 4, 4)}
+               "score": round(len(instruments) / 4, 4),
+               "source_type": "REAL_LOCAL_PDF" if notice_inst else "wind_transcript"}
 
         gaps = list(cg2["gaps"])
         if cost_info and not cost_info["real"]:
@@ -126,10 +153,11 @@ def main():
                       "cg3_continuity": cg3, "cg4_instruments": cg4,
                       "gaps": gaps}
 
-    # 挂 C-G5
-    for cid, g5r in cg5_results.items():
-        if cid in table:
-            table[cid]["cg5_result"] = g5r
+    # 挂 C-G5（键归一：cg5_results 键可能为完整 ID）
+    for g5_cid, g5r in cg5_results.items():
+        key = str(g5_cid).split(".")[0]
+        if key in table:
+            table[key]["cg5_result"] = g5r
 
     snap = {
         "kind": "CGovernanceTable",

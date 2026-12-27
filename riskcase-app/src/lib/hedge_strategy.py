@@ -42,6 +42,11 @@ def _real_deriv_rows(store: dict, case_id: str) -> list[dict]:
             and r.get("source_type") not in ("DEMO_ASSUMPTION",)]
 
 
+def _norm_id(cid) -> str:
+    """企业 ID 归一为交易所前缀（c_governance 表键为前缀，档案为完整 ID）。"""
+    return str(cid or "").split(".")[0]
+
+
 def _demo_operation_params(case_id: str, store: dict, cost_total: float | None) -> list[str]:
     """具体合约参数推演（v15 老师要求写清合约/节点/价格——负责人授权演示推演口径）。
 
@@ -52,7 +57,7 @@ def _demo_operation_params(case_id: str, store: dict, cost_total: float | None) 
     rows = _real_deriv_rows(store, case_id)
     out: list[str] = []
     cg = (store.get("c_governance") or {}).get("companies") or {}
-    rec = cg.get(case_id) or {}
+    rec = cg.get(_norm_id(case_id)) or {}
     cap = (rec.get("cg2_commitment") or {}).get("contract_cap_yi")
     instruments = (rec.get("cg4_instruments") or {}).get("instruments") or []
     for r in sorted(rows, key=lambda x: x.get("year") or 0):
@@ -131,7 +136,7 @@ def _operation_narrative(case_id: str, store: dict, cost_total: float | None) ->
 def infer_strategy(case_id: str, company: dict, store: dict) -> dict:
     """单企业策略画像（确定性推断，v14c：具体操作 + 坏因差异化 + 术语人话化）。"""
     cg = (store.get("c_governance") or {}).get("companies") or {}
-    rec = cg.get(case_id) or {}
+    rec = cg.get(_norm_id(case_id)) or {}
     cg1 = (rec.get("cg1_system") or {}).get("level")
     cg2 = (rec.get("cg2_commitment") or {}).get("ratio")
     cg3_n = (rec.get("cg3_continuity") or {}).get("n_years") or 0
@@ -308,6 +313,7 @@ def build_learning_advice(exp: dict, result: dict, store: dict) -> dict:
         cid = c.get("company_id")
         if cid:
             profiles[cid] = infer_strategy(cid, c, store)
+            profiles[_norm_id(cid)] = profiles[cid]   # 双键：完整 ID 与前缀都可查
 
     good_pool = [e for e in (result.get("referenceable") or [])
                  if profiles.get(e.get("company_id"), {}).get("good_or_bad") == "好同学"]
@@ -346,11 +352,11 @@ def build_learning_advice(exp: dict, result: dict, store: dict) -> dict:
             "practices": bp["practices"],
             "wording": (
                 f"向{benchmark.get('company_name')}学习（{bp['strategy_label']}）："
-                f"它的覆盖结构是——授权承诺强度 {st.get('authorized_ratio_pct'):g}%"
+                f"它的覆盖结构是——套保额度占年成本比例 {_pct(st.get('authorized_ratio_pct'))}"
                 f"（以年营业成本为基数的授权额度比例）、连续 {st.get('consecutive_years')} 年"
                 f"逐年披露套保方案、工具组合 {'、'.join(st.get('instruments') or []) or '未披露'}、"
-                f"毛利率波动结果代理 {st.get('effect_score_pct'):g} 分。"
-                + (f"与您（{exp.get('company_name')}）的差异：" + "；".join(diffs) if diffs else "")
+                f"套保效果得分 {st.get('effect_score_pct') if st.get('effect_score_pct') is not None else '—'}（满分 100）"
+                + (f"。与您（{exp.get('company_name')}）的差异：" + "；".join(diffs) if diffs else "")
                 + ("。可操作做法：" + "；".join(bp["practices"]) if bp["practices"] else "")),
         })
     for e in bad_pool[:2]:
