@@ -1,0 +1,12 @@
+【来源】Wind Alice 公告检索转录（2026-12-27 入库，可溯源 data_raw/cg_announcements/688275.SH.json）
+【公告标题】万润新能:关于开展商品期货期权套期保值业务的进展公告
+【发布日期】2026-09-30
+【URL】https://m.wind.com.cn/mobwftweb/M/?code=EEB67E56287F&lan=zh&device=pc&terminaltype=COM.WINDRAG&version=26.5.0.39845&gateway=na#/NA/AA0B9FFC0E3B54E965ED584444342E18
+
+## 开展期货和衍生品交易的进展情况
+
+单位：万元
+
+| 交易目的 | 交易品种 | 已确认损益及浮动亏损金额（万元） | 已确认损益及浮动亏损金额占最近一年经审计归母净利润比例（%） |
+| :--: | :--: | :--: | :-- |
+| 开展套期保 值业务 | 碳酸锂期货期 权套期保值 | -14,424.94 | 31.47 |
