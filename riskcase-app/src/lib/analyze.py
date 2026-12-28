@@ -418,10 +418,7 @@ ADVICE_RULES = (
     "[将导致/必然/已造成/实际亏损/公司损失]（直接来源支撑的事实平叙除外）。\n"
     "三、存在仿真占位数据时必须向用户说明哪些是仿真填充。\n"
     "四、资料没有的答“暂无数据”并说明缺口。\n"
-    "五、全文使用中文表述，禁止出现内部口径代码（如 C1/C2/B1/CG2/CG3/CG4/"
-    "INPUT_COST/OUTPUT_REVENUE/band/red_line_gold 等）——一律换用中文含义表述："
-    "覆盖率（年末覆盖率/年内动用覆盖率）、碳酸锂成本占比、套保授权承诺强度、"
-    "套保制度披露、成本端（买入套保）、销售端（卖出套保）、相似度分档、红线触发。"
+    "五、全文使用中文表述，禁止出现任何项目内部专用词——包括指标代码（C1/C2/B1/B2/CG1/CG2/CG3/CG4、A3、E1 等）、方向代码（INPUT_COST/OUTPUT_REVENUE）、红线、红线状态、低配、超配等内部词汇——一律换用通俗中文：覆盖率（年末覆盖率/年内动用覆盖率）、碳酸锂成本占比、套保额度占年成本比例、套保制度披露、成本端（买入套保）、销售端（卖出套保）、相似度分档、套保保障判定。"
 )
 
 # 读者身份附加规则（2026-12-03 负责人需求：结论一致、表述分层）。
@@ -462,7 +459,7 @@ def build_advice_prompt(analysis: dict, audience: str = "analyst",
              json.dumps(summary, ensure_ascii=False),
              f"【敞口判断】方向 {exposure.get('direction') or '?'}"
              f"（{_DIRECTION_CN_MAP.get(exposure.get('direction_code') or '', '未判定')}），"
-             f"目标自身红线状态 {exposure.get('red_line_status') or '未判定'}",
+             f"套保保障程度判定 {exposure.get('red_line_status') or '无法判定'}",
              "【匹配明细】（九键结构化 JSON，全部分数由确定性代码算定）",
              json.dumps(nine, ensure_ascii=False),
              "【缺口清单】",
