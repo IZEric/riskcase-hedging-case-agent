@@ -73,19 +73,22 @@ def build_company_profile(exp: dict, store: dict) -> dict:
             ev = c.get("effect_verification")
             break
 
-    # v14 C1：规模分位 + 利润缓冲（画像风险承受力——老师问题 1 的改进）
-    # 每家企业取最新年度营收（同一企业多年行会导致分位重复计数）
+    # v14 C1 + v28 修正：规模分位按全库企业最新年度营收计算
+    # （此前误用目标过滤后的 fin_rows——排名永远"第 1 位（共 1 家）"）
     latest_rev_by: dict[str, float] = {}
-    for r in fin_rows:
+    fin_by_comp: dict[str, dict] = {}
+    for r in (store.get("financials") or []):
+        ckey = r.get("company_id")
+        y = r.get("year") or 0
+        if ckey not in fin_by_comp or y > (fin_by_comp[ckey].get("year") or -1):
+            fin_by_comp[ckey] = r
+    for ckey, r in fin_by_comp.items():
         if r.get("revenue_100m") is not None:
-            cid_r = r.get("company_id")
-            if cid_r not in latest_rev_by or (r.get("year") or 0) > 0:
-                cur = latest_rev_by.get(cid_r)
-                if cur is None or (r.get("year") or 0) >= 0:
-                    latest_rev_by[cid_r] = max(cur or 0, r["revenue_100m"])
-    rev_all = sorted(latest_rev_by.values())
+            latest_rev_by[ckey] = r["revenue_100m"]
+    rev_all = sorted(latest_rev_by.values(), reverse=True)
     my_rev = (latest_fin.get("revenue_100m") or 0) if latest_fin else 0
-    rank = (sum(1 for x in rev_all if x < my_rev) + 1) if my_rev else None
+    # 降序排名：营收最大 = 第 1 位（并列时同名次）
+    rank = (sum(1 for x in rev_all if x > my_rev) + 1) if my_rev else None
     scale_note = ("营收规模待补" if not rank else
                   f"营收规模在案例库中排第 {rank} 位（共 {len(rev_all)} 家）"
                   + ("——规模靠前，风险缓冲厚" if rank <= 5
