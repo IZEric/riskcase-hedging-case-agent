@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Markdown from "@/components/markdown";
-import SimilarityScatter, { type ScatterDot } from "@/components/similarity-scatter";
+import { type ScatterDot } from "@/components/similarity-scatter";
 import { API_BASE, apiFetch, getRole, useRequireAuth } from "@/lib/auth-client";
 
 // 表单字段定义（与引擎 CompanyForm 一致；demo: true 的字段常用仿真值占位）
@@ -715,20 +715,54 @@ export default function AnalyzePage() {
         );
       })()}
 
-      {result && (result.scatter?.length ?? 0) > 0 && (
+      {result && (result.scatter?.length ?? 0) > 0 && (() => {
+        const top3 = [...(result.scatter ?? [])]
+          .filter((d) => d.adoption !== "target")
+          .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+          .slice(0, 3);
+        return (
         <div className="mt-6 rounded-xl border border-ink/10 bg-white p-6 shadow-[0_1px_2px_rgba(11,27,43,0.05)]">
           <div className="flex items-center gap-2.5">
             <span className="flex h-6 w-6 items-center justify-center rounded bg-ink text-[11px] font-bold text-white">5</span>
-            <h2 className="text-base font-semibold text-ink">风险敞口与相似企业分布</h2>
+            <h2 className="text-base font-semibold text-ink">与本企业风险最相近的案例企业</h2>
           </div>
           <p className="mt-1 text-sm text-slate-600">
-            横轴 = 与本企业的风险相似度，纵轴 = 案例企业年末套保覆盖率 C1；悬停查看明细，点击圆点进入企业档案页（Wiki）。
+            下方列出案例库中与本企业风险结构最相近的三家企业。横轴为相似水平（0–100%，越长越相近）；
+            纵轴为案例企业（按相似度从高到低排列）。点击条形可进入对应企业档案页，查看其套保策略与经验教训。
           </p>
-          <div className="mt-3">
-            <SimilarityScatter dots={result.scatter ?? []} />
+          <div className="mt-5 space-y-4">
+            {top3.map((d, i) => (
+              <div
+                key={d.company_id}
+                className="cursor-pointer"
+                onClick={() => router.push(`/company/${encodeURIComponent(d.company_id)}`)}
+                role="link"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === "Enter") router.push(`/company/${encodeURIComponent(d.company_id)}`); }}
+              >
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-slate-800">
+                    <span className="mr-1.5 inline-flex h-4 w-4 items-center justify-center rounded bg-ink text-[10px] font-bold text-white">{i + 1}</span>
+                    {d.company_name}
+                  </span>
+                  <span className="tabular-nums font-semibold text-cyan-700">{Math.round((d.score ?? 0) * 100)}% 相似</span>
+                </div>
+                <div className="mt-1 h-5 w-full overflow-hidden rounded bg-slate-100">
+                  <div
+                    className="h-full rounded bg-gradient-to-r from-cyan-600 to-cyan-400 transition-all"
+                    style={{ width: `${Math.round((d.score ?? 0) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            ))}
           </div>
+          <p className="mt-3 text-xs text-slate-400">
+            相似度度量的是风险结构（行业、敞口方向、成本结构）的相近程度——结构越相近，该企业的套保经验与教训对贵司越有参照价值；
+            其套保做法的具体差异，见上方"套保策略学习"。
+          </p>
         </div>
-      )}
+        );
+      })()}
 
       {result && (
         <div className="mt-8">

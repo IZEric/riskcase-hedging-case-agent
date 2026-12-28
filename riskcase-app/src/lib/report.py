@@ -54,16 +54,16 @@ def _num(v) -> str:
 
 
 def _rl_cn(rl) -> str:
-    """红线枚举 → 中文（触发/未触发/未定）。"""
-    return {"hit": "触发", "clear": "未触发", "unknown": "未定"}.get(rl, "未定")
+    """红线枚举 → 通俗表述（v26：外行可读——存在风险/正常/无法判定）。"""
+    return {"hit": "存在风险", "clear": "正常", "unknown": "无法判定"}.get(rl, "无法判定")
 
 
 _DIRECTION_CN = {"INPUT_COST": "成本端（买入套保）", "OUTPUT_REVENUE": "销售端（卖出套保）"}
 
 
 def _red_line_values() -> str:
-    return (f"年末覆盖率低于 {_pct(RED_LINES['c1_low'])} 或年内动用覆盖率低于 {_pct(RED_LINES['c2_low'])} 为低配；"
-            f"年末覆盖率高于 {_pct(RED_LINES['c1_high'])} 或年内动用覆盖率高于 {_pct(RED_LINES['c2_high'])} 为超配")
+    return (f"年末套保覆盖低于 {_pct(RED_LINES['c1_low'])}，视为覆盖不足（套保力度不够）；"
+            f"高于 {_pct(RED_LINES['c1_high'])}，视为超额套保（超出经营需要、有投机嫌疑）")
 
 
 def _fmt_list(title: str, entries: list, fmt_line) -> list[str]:
@@ -89,8 +89,8 @@ def _scenario_lines(exp: dict) -> list[str]:
            f"｜线值状态 {sc.get('preset_status') or '—'}"]
     rls = sc.get("red_lines_applied") or {}
     if rls:
-        out.append(f"- 本情景判定线：C1 < {_pct(rls.get('c1_low'))} 或 C2 < {_pct(rls.get('c2_low'))} "
-                   f"为低配；C1 > {_pct(rls.get('c1_high'))} 或 C2 > {_pct(rls.get('c2_high'))} 为超配"
+        out.append(f"- 本情景判定标准：年末套保覆盖低于 {_pct(rls.get('c1_low'))} 视为覆盖不足；"
+                   f"高于 {_pct(rls.get('c1_high'))} 视为超额套保"
                    f"（评价重心：{sc.get('emphasis') or '—'}）")
     sug = sc.get("suggest") or {}
     if sug.get("note"):
@@ -155,7 +155,7 @@ def _analyst_list(entries: list) -> list[str]:
         insufficient = "｜数据覆盖不足，仅备查" if e.get("insufficient") else ""
         out.append(f"  {i}. {e.get('company_name') or '?'}（{e.get('company_id') or '?'}）"
                    f"｜相似度分档：{e.get('band')}｜综合评分：{_num(e.get('total_score'))}"
-                   f"｜红线：{_rl_cn(e.get('red_line_status'))}{insufficient}")
+                   f"｜套保保障判定：{_rl_cn(e.get('red_line_status'))}{insufficient}")
         out.append(f"     理由：{e.get('reason') or '（无）'}")
     return out
 
@@ -206,8 +206,8 @@ def _render_analyst(result: dict, risk_quant: dict | None = None,
         ("敞口判断", "",
          [f"- 敞口方向：{exp.get('direction') or '?'}——{_DIRECTION_CN.get(exp.get('direction_code') or '', '未判定')}",
           f"- 覆盖率（期末期货持仓名义金额 ÷ 全年营业成本）：年末 {_pct(exp.get('c1'))}、年内动用 {_pct(exp.get('c2'))}",
-          f"- 红线线值：{_red_line_values()}（案例方客观判定用默认线）",
-          f"- 目标自身红线状态：{_rl_cn(exp.get('red_line_status')) if exp.get('red_line_status') else '未判定'}"]
+          f"- 警戒标准：{_red_line_values()}",
+          f"- 套保保障程度判定：{_rl_cn(exp.get('red_line_status')) if exp.get('red_line_status') else '无法判定'}"]
          + _scenario_lines(exp)),
     ]
     q_lines = _quant_section(risk_quant)

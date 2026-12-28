@@ -89,7 +89,7 @@ def test_analyze_prints_exposure_lists_and_gaps(monkeypatch, capsys):
     # 控制器裁定 1：可参照含 band/分数/理由；不可参照含反面教材理由——
     # C1 数值与红线线值
     assert "敞口判断" in out and "缺口声明" in out   # v25 清单节移除后结构断言
-    assert "红线线值" in out
+    assert "警戒标准" in out
     # 建议段（brief：清单 → 建议 → 缺口声明）
     assert "分析建议" in out and "演示替身建议文本" in out
 

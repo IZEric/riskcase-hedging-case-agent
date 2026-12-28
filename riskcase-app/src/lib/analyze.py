@@ -260,7 +260,7 @@ def judge_exposure(form: CompanyForm) -> dict:
             "red_line_status": red_line,
             "hedging_started": form.hedging_started,
             "hedging_note": ("企业尚未开展套保业务：覆盖率按 0 计（明确未建仓），"
-                             "红线触发属\"完全裸露\"警示，非操作不当；建议按\"从零建立套保体系\""
+                             "这是\"完全没有保障\"的警示，非操作不当；建议按\"从零建立套保体系\""
                              "路线推进" if form.hedging_started == "未开展" else None),
             # v13 情景预设：所用参数包可追溯 + 系统建议（用户选择优先）
             "scenario": {
@@ -324,14 +324,14 @@ def _reason(m: dict) -> str:
     line = _line_note((iv.get("C1") or {}).get("case"),
                       (iv.get("C2") or {}).get("case"))
     if action.startswith("反面教材"):
-        head = (f"{band}且红线：触发（{line}），套保操作触红线——不可参照其操作，"
+        head = (f"{band}，套保保障判定：存在风险（{line}）——不可参照其操作，"
                 f"作反面教材警示")
     elif action.startswith("正面参考"):
-        head = f"{band}且红线：未触发（{line}）——披露与套保行为可正面参照"
+        head = f"{band}，套保保障判定：正常（{line}）——披露与套保行为可正面参照"
     elif action.startswith("行业背景"):
         head = f"{band}（红线：{_rl_cn(rl)}）——相似度不足，仅作行业背景参考，不构成可参照案例"
     elif action.startswith("列入案例记录"):
-        head = f"{band}但红线：未定（{line}）——质量未定级，参照前须核对原始披露"
+        head = f"{band}，套保保障判定：无法判定（{line}）——质量未定级，参照前须核对原始披露"
     else:  # 出局（ACTION_OUT）
         head = f"{band}（{action}）"
     if m.get("insufficient") is True:

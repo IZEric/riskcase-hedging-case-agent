@@ -40,7 +40,7 @@ RESULT = {
 def test_analyst_keeps_codes_and_verdicts():
     out = render_report(RESULT, "analyst")
     assert "成本端（买入套保）" in out                # 方向代码中文化（v14）
-    assert "年末覆盖率" in out                  # 覆盖率表述中文化
+    assert "覆盖率（期末期货持仓名义金额" in out        # v26 覆盖率定义
     assert "缺口" in out
     # v25：清单三节移除——反面教材由套保策略学习/建议承载
     assert "反面教材" not in out
