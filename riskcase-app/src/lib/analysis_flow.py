@@ -111,7 +111,7 @@ def build_company_profile(exp: dict, store: dict) -> dict:
     elif rl == "hit_high":
         conclusion_parts.append("覆盖率超超配线（红线触发）：存在超配投机嫌疑，需自查")
     elif rl == "unknown":
-        conclusion_parts.append("覆盖率无法现算（名义金额未披露），红线状态未知")
+        conclusion_parts.append("覆盖率无法现算（名义金额未披露），套保保障程度无法判定")
     else:
         conclusion_parts.append("覆盖率处于带内")
     if ev and ev.get("classification") == "VOLATILE_UNVERIFIED":
