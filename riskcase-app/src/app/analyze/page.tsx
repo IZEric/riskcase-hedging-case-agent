@@ -161,32 +161,30 @@ function prettifyReport(text: string): { title: string; chips: string[]; notes: 
     if (isSep(raw)) continue;
     const head = t.match(/^【([^】]+)】\s*(.*)$/);
     if (head) {
+      // 任何新节头 → 关闭缺口 fold（v31 边界修复：此前后续节被误吞）
+      if (inGapFold) inGapFold = false;
       // v30：缺口声明节折叠——单独收集，渲染层用 JSX details（想看才展开）
-      if (head[1].includes("缺口声明")) {
-        gapFold = { summary: `缺口声明 ${head[2].trim()}`.trim(), body: "" };
-        inGapFold = true;
-        continue;
-      }
-      if (inGapFold) {
-        // fold 内遇到下一个节头 → fold 结束，该节正常渲染（v30 边界修复）
-        inGapFold = false;
-        body.push(`## ${head[1]}`);
-        if (head[2].trim()) body.push(`${head[2].trim()}  `);
-        continue;
-      }
-      if (inGapFold) {
-        // fold 内行：格式化收集（列表保持、普通行强制换行）
-        if (t && !isSep(raw)) {
-          if (/^([-*+]|\d+[.、]|>|#|\|)/.test(t)) {
-            if (gapFold) gapFold.body += (gapFold.body ? "\n" : "") + t;
-          } else {
-            if (gapFold) gapFold.body += (gapFold.body ? "\n" : "") + t + "  ";
-          }
+      if (head[1].includes("缺口声明") || head[1].includes("数据说明")) {
+        if (!inGapFold) {
+          gapFold = { summary: "数据说明（缺口清单 · 真实与仿真数据分类 · 点击展开）", body: "" };
         }
+        inGapFold = true;
+        gapFold.summary = "数据说明（缺口清单 · 真实与仿真数据分类 · 点击展开）";
+        if (head[2].trim()) gapFold.body += (gapFold.body ? "\n" : "") + `**${head[1]} ${head[2].trim()}**`;
         continue;
       }
       body.push(`## ${head[1]}`);
       if (head[2].trim()) body.push(`${head[2].trim()}  `);
+      continue;
+    }
+    if (inGapFold && gapFold) {
+      // fold 内行：格式化收集（列表保持、普通行强制换行）
+      if (!t || isSep(raw)) continue;
+      if (/^([-*+]|\d+[.、]|>|#|\|)/.test(t)) {
+        gapFold.body += (gapFold.body ? "\n" : "") + t;
+      } else {
+        gapFold.body += (gapFold.body ? "\n" : "") + t + "  ";
+      }
       continue;
     }
     if (!t) {

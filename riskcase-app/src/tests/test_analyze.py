@@ -60,7 +60,7 @@ def test_advice_prompt_carries_rules_and_details(store):
                             store)]}
     prompt = build_advice_prompt(analysis)
     assert "若" in prompt and "则" in prompt        # 条件句式要求
-    assert "仿真占位" in prompt                    # 虚拟数据提及要求（v14 中文口径）
+    assert "数据说明节" in prompt                   # 仿真说明由系统节承载（v31 规则三）
     assert "indicator_values" in prompt              # 结构化明细随 prompt 传入
 
 
