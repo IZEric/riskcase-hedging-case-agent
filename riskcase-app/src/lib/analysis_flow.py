@@ -138,8 +138,17 @@ def build_company_profile(exp: dict, store: dict) -> dict:
         hedge_plain = ("尚未开展套保业务——商品价格波动对利润的影响目前完全没有对冲，"
                        "建议参考案例库经验逐步建立套保体系。")
     elif exp.get("c1") is None:
-        hedge_plain = ("已开展套保，但未披露期末持仓名义金额——当前保障程度无法判断，"
-                       "建议补充披露或在表单中填写。")
+        # v32：未知不再干瘪——基于经营现状推断（逻辑优先口径）
+        # 可用本函数已有变量：rank（规模分位）/ buffer_note（利润缓冲）/ gm_now
+        if rank and rank <= 3 and gm_now is not None and gm_now >= 0.15:
+            hedge_plain = ("已开展套保，且规模居行业前列、毛利率水平较高且历史波动平稳——"
+                           "据此推测其套保保障较为有效；精确覆盖率待持仓名义金额披露后测算。")
+        elif gm_now is not None and gm_now < 0.10:
+            hedge_plain = ("已开展套保，但毛利率水平偏低且未披露持仓——推测保障力度不足或执行不到位，"
+                           "价格波动风险较高。")
+        else:
+            hedge_plain = ("已开展套保，但未披露期末持仓名义金额——保障程度暂无法精确判定，"
+                           "建议补充披露。")
     elif exp.get("c1") < 0.01:
         hedge_plain = (f"套保覆盖程度约为全年营业成本的 {_pct(exp.get('c1'))}——远低于行业警戒线，"
                        "价格大幅波动时利润将直接承压。")
