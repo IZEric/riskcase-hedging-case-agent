@@ -589,6 +589,10 @@ def run_analysis(form: CompanyForm, store: dict,
     if flagged:
         advice = advice + "\n\n" + _unverified_note(flagged)
 
+    # v30：建议子标题去中文数字序号（与报告主节头区分）——行首"一、二、…"→"▍"
+    cn_head = re.compile(r"^([一二三四五六七八九十]+)、", re.M)
+    advice = cn_head.sub("▍", advice)
+
     return {"exposure": exp,
             "matches": ranked,
             "referenceable": split["referenceable"],

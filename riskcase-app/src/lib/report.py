@@ -84,9 +84,7 @@ def _scenario_lines(exp: dict) -> list[str]:
     sc = exp.get("scenario") or {}
     if not sc:
         return []
-    out = [f"- 经营情景：{sc.get('preset_name') or '正常经营'}"
-           f"｜参数包 {sc.get('preset_id') or 'system_v1_normal'}"
-           f"｜线值状态 {sc.get('preset_status') or '—'}"]
+    out = [f"- 经营情景：{sc.get('preset_name') or '正常经营'}"]
     rls = sc.get("red_lines_applied") or {}
     if rls:
         out.append(f"- 本情景判定标准：年末套保覆盖低于 {_pct(rls.get('c1_low'))} 视为覆盖不足；"
@@ -115,7 +113,7 @@ def _quant_section(q: dict | None) -> list[str]:
         return []
     meta = q.get("price_meta") or {}
     vol = q.get("lc_vol_annual")
-    vol_line = (f"- LC 年化波动率：{vol * 100:.1f}%（近 {meta.get('days', '?')} 个交易日，"
+    vol_line = (f"- 碳酸锂价格年化波动率：**{vol * 100:.1f}%**（近 {meta.get('days', '?')} 个交易日结算价实算，"
                 f"来源 {meta.get('source') or '—'}）" if vol is not None else None)
     if not q.get("available"):
         out = [f"- 敏感性测算不可算：{(q.get('note') or '数据缺口').strip()}"]
@@ -123,22 +121,26 @@ def _quant_section(q: dict | None) -> list[str]:
             out.append(vol_line)
         return out
     out = [vol_line] if vol_line else []
-    base = (f"- 测算基数：碳酸锂年采购成本 {q.get('lithium_cost_yi')} 亿元｜"
-            f"营业总收入 {q.get('revenue_yi')} 亿元")
+    out.append(f"- 测算基数：碳酸锂年采购成本 **{q.get('lithium_cost_yi')} 亿元**"
+               f"｜营业总收入 **{q.get('revenue_yi')} 亿元**")
     nr = q.get("net_ratio")
     if nr is not None:
-        base += f"｜套保剩余裸露 {round(nr * 100, 2):g}%（1 - 年末覆盖率 C1 线性折算）"
-    out.append(base)
-    out.append("- 价格敏感性（涨跌幅｜成本影响｜毛利率影响｜套保后净毛利率影响）：")
-    out += [f"    {r.get('label')}｜{_sgn(r.get('cost_impact_yi'), '亿元')}｜"
-            f"{_pp(r.get('gm_impact_pp'))}｜{_pp(r.get('net_gm_impact_pp'))}"
+        out.append(f"- 当前套保覆盖下，剩余敞口占全额影响的 **{round(nr * 100, 2):g}%**")
+    out += ["", "**价格敏感性**：碳酸锂价格每变动一档，对成本与毛利率的影响", "",
+            "| 价格变动 | 营业成本影响 | 毛利率影响 | 套保后净毛利率影响 |",
+            "|---|---|---|---|"]
+    out += [f"| {r.get('label')} | {_sgn(r.get('cost_impact_yi'), '亿元')} | "
+            f"{_pp(r.get('gm_impact_pp'))} | {_pp(r.get('net_gm_impact_pp'))} |"
             for r in (q.get("sensitivity") or [])]
-    out.append("- 历史情景重放（年度涨跌幅 → 同口径影响）：")
-    out += [f"    {r.get('year')} 年（{r.get('label')}，{r.get('window')}）｜"
-            f"成本 {_sgn(r.get('cost_impact_yi'), '亿元')}｜"
-            f"毛利率 {_pp(r.get('gm_impact_pp'))}｜净 {_pp(r.get('net_gm_impact_pp'))}"
+    out += ["", "**历史情景重放**：把近年真实涨跌幅代入当前成本结构", "",
+            "| 情景 | 年度涨跌幅 | 营业成本影响 | 毛利率影响 | 套保后净毛利率影响 |",
+            "|---|---|---|---|---|"]
+    out += [f"| {r.get('year')} 年（{r.get('window')}） | {r.get('label')} | "
+            f"{_sgn(r.get('cost_impact_yi'), '亿元')} | "
+            f"{_pp(r.get('gm_impact_pp'))} | {_pp(r.get('net_gm_impact_pp'))} |"
             for r in (q.get("scenario_replay") or [])]
-    out += [f"- 口径：{n}" for n in (q.get("notes") or [])]
+    out += ["", "**测算口径**："]
+    out += [f"- {n}" for n in (q.get("notes") or [])]
     return out
 
 
@@ -193,9 +195,11 @@ def _glossary_lines() -> list[str]:
 def _render_analyst(result: dict, risk_quant: dict | None = None,
                     scenario_anchor: dict | None = None) -> str:
     exp = result.get("exposure") or {}
+    import time as _time
+    report_no = "RC" + str(int(_time.time() * 1000))[-10:]
     out = [_LINE,
            f"RiskCase 套保风险分析报告｜{exp.get('company_name') or '?'}"
-           f"（{exp.get('company_id') or '?'}）",
+           f"（{exp.get('company_id') or '?'}）｜编号 {report_no}",
            f"基准日 {exp.get('as_of') or '?'}｜商品 {exp.get('commodity') or '?'}"
            f"｜案例库匹配 {len(result.get('matches') or [])} 家"
            "｜分数与分流均为确定性代码产出，LLM 仅解释",
@@ -218,10 +222,26 @@ def _render_analyst(result: dict, risk_quant: dict | None = None,
     if learning and learning.get("advice"):
         learn_lines = []
         for a in learning["advice"]:
-            learn_lines.append(f"- {a['role']}——{a.get('company') or ''}"
-                               f"（{a.get('label') or ''}）")
-            learn_lines.append(f"  {a.get('wording')}")
-        secs.append(("套保策略学习", "（向谁学、学怎样的结构、避免什么）", learn_lines))
+            if a["role"].startswith("标杆"):
+                learn_lines.append(f"### 向谁学：{a.get('company') or ''}（{a.get('label') or ''}）")
+                learn_lines.append(a.get("wording") or "")
+                st = a.get("structure") or {}
+                if st:
+                    learn_lines.append("")
+                    learn_lines.append("| 结构要素 | 数值 |")
+                    learn_lines.append("|---|---|")
+                    learn_lines.append(f"| 套保制度 | {st.get('system_disclosure', '—')} |")
+                    learn_lines.append(f"| 套保额度占年成本 | {_pct(st.get('authorized_ratio_pct'))} |")
+                    learn_lines.append(f"| 连续披露年数 | {st.get('consecutive_years', '—')} 年 |")
+                    learn_lines.append(f"| 工具组合 | {'、'.join(st.get('instruments') or []) or '—'} |")
+                    learn_lines.append(f"| 套保效果得分 | {st.get('effect_score_pct') if st.get('effect_score_pct') is not None else '—'}（满分 100） |")
+            elif a["role"].startswith("反面"):
+                learn_lines.append(f"### 避免什么：{a.get('company') or ''}（{a.get('label') or ''}）")
+                learn_lines.append(a.get("why") or "")
+            else:
+                learn_lines.append(f"### {a['role']}")
+                learn_lines.append(a.get("wording") or "")
+        secs.append(("套保策略", "（向谁学 · 学怎样的结构 · 避免什么）", learn_lines))
     if scenario_anchor and scenario_anchor.get("wording"):
         atype = scenario_anchor.get("anchor_type")
         secs.append(("情景锚点", "（底线警示）" if atype == "floor" else "（标杆参照）",
@@ -250,17 +270,9 @@ def _render_analyst(result: dict, risk_quant: dict | None = None,
                      f"字段仿真：{fields_txt}"]
         ds_lines.append(f"- 口径声明：{ds.get('declaration', '')}")
         secs.append(("数据说明", "（真实与仿真分类列明）", ds_lines))
-    # 节间箭头（逻辑传导可视化）
-    ARROW_AFTER = {
-        "敞口判断": "↓　敞口与情景，传导至风险量化",
-        "风险量化": "↓　量化结果，对照案例策略的经验与教训",
-        "套保策略学习": "↓　经验教训，汇入分析建议",
-    }
     for i, (title, suffix, lines) in enumerate(secs):
         out.append(("" if i == 0 else "\n") + f"【{_CN_NUM[i]}、{title}】{suffix}")
         out += lines
-        if title in ARROW_AFTER:
-            out.append(f"\n　　　　{ARROW_AFTER[title]}\n")
     return "\n".join(out)
 
 

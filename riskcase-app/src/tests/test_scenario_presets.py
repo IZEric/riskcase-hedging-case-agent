@@ -22,14 +22,14 @@ def test_pessimistic_tightens_low_lines():
     """悲观预设低配线收紧（1%→5%）——下行期覆盖不足高危。"""
     p = SP.get_preset("pessimistic")
     assert p["red_lines"]["c1_low"] == 0.05
-    assert p["red_lines"]["c1_high"] == 1.5                  # 超配线不动
+    assert p["red_lines"]["c1_high"] == 0.20                 # 超配线与默认一致
 
 
 def test_optimistic_tightens_high_lines():
     """乐观预设超配线收紧（150%→100%）——上行期投机化高危。"""
     p = SP.get_preset("optimistic")
-    assert p["red_lines"]["c1_high"] == 1.0
-    assert p["red_lines"]["c2_high"] == 2.0
+    assert p["red_lines"]["c1_high"] == 0.10
+    assert p["red_lines"]["c2_high"] == 0.20
     assert p["red_lines"]["c1_low"] == 0.01                  # 低配线不动
 
 

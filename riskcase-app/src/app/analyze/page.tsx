@@ -126,6 +126,7 @@ type AnalysisResult = {
 // 仅呈现层转换，引擎输出与 CLI 排版不变。
 function prettifyReport(text: string): { title: string; chips: string[]; notes: string[]; bodyMd: string } {
   const lines = text.split("\n");
+  let inGapFold = false;
   const isSep = (s: string) => /^[=\-]{6,}\s*$/.test(s.trim());
   let i = 0;
   while (i < lines.length && (isSep(lines[i]) || !lines[i].trim())) i += 1;
@@ -158,6 +159,17 @@ function prettifyReport(text: string): { title: string; chips: string[]; notes: 
     if (isSep(raw)) continue;
     const head = t.match(/^【([^】]+)】\s*(.*)$/);
     if (head) {
+      // v30：缺口声明节折叠——用户想看才展开（details/summary 原生折叠）
+      if (head[1].includes("缺口声明")) {
+        body.push("<details class=\"gap-fold\">");
+        body.push(`<summary>缺口声明（${head[2].trim() || "点击展开"}）</summary>`);
+        inGapFold = true;
+        continue;
+      }
+      if (inGapFold && !head[1].includes("缺口声明")) {
+        body.push("</details>");
+        inGapFold = false;
+      }
       body.push(`## ${head[1]}`);
       if (head[2].trim()) body.push(`${head[2].trim()}  `);
       continue;
@@ -173,6 +185,7 @@ function prettifyReport(text: string): { title: string; chips: string[]; notes: 
       body.push(`${t}  `);
     }
   }
+  if (inGapFold) body.push("</details>");
   return { title, chips, notes, bodyMd: body.join("\n") };
 }
 
@@ -453,28 +466,38 @@ export default function AnalyzePage() {
         return (
           <>
             {/* ── 分析逻辑总览（v14 C3）── */}
-            {f.logic_chain && (
+            {f.logic_chain && (() => {
+              const lc = f.logic_chain;
+              return (
               <div className="mt-8 rounded-xl border border-ink/10 bg-white p-6 shadow-[0_1px_2px_rgba(11,27,43,0.05)]">
                 <div className="flex items-center gap-2.5">
                   <span className="rounded bg-brass px-2 py-0.5 text-[11px] font-bold text-white">总览</span>
                   <h2 className="text-base font-semibold text-ink">分析逻辑总览</h2>
                   <span className="text-xs text-slate-400">画像 → 路径 → 需求 → 量化，四层闭环</span>
                 </div>
-                <div className="mt-4 grid gap-3 md:grid-cols-4">
-                  {f.logic_chain.steps.map((s, i) => (
-                    <div key={i} className="rounded-lg bg-paper/80 p-4">
-                      <div className="flex items-center gap-1.5">
-                        <span className="flex h-5 w-5 items-center justify-center rounded bg-ink text-[10px] font-bold text-white">{i + 1}</span>
-                        <div className="text-xs font-semibold text-brass">{s.layer}</div>
+                <div className="mt-4 flex items-stretch gap-2">
+                  {lc.steps.map((s, i) => (
+                    <div key={i} className="flex flex-1 items-stretch gap-2">
+                      <div className="flex-1 rounded-lg bg-paper/80 p-4">
+                        <div className="flex items-center gap-1.5">
+                          <span className="flex h-5 w-5 items-center justify-center rounded bg-ink text-[10px] font-bold text-white">{i + 1}</span>
+                          <div className="text-xs font-semibold text-brass">{s.layer}</div>
+                        </div>
+                        <div className="mt-1.5 text-xs font-medium text-slate-700">{s.question}</div>
+                        <div className="mt-1 text-xs leading-relaxed text-slate-500">{s.answer}</div>
                       </div>
-                      <div className="mt-1.5 text-xs font-medium text-slate-700">{s.question}</div>
-                      <div className="mt-1 text-xs leading-relaxed text-slate-500">{s.answer}</div>
+                      {i < lc.steps.length - 1 && (
+                        <div className="flex items-center" aria-hidden="true">
+                          <span className="text-2xl font-bold text-brass">↓</span>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
-                <p className="mt-3 text-xs leading-relaxed text-slate-400">{f.logic_chain.chain_note}</p>
+                <p className="mt-3 text-xs leading-relaxed text-slate-400">{lc.chain_note}</p>
               </div>
-            )}
+              );
+            })()}
 
             {/* ── 第二步：企业画像 ── */}
             <div className="mt-8 rounded-xl border border-ink/10 bg-white p-6 shadow-[0_1px_2px_rgba(11,27,43,0.05)]">

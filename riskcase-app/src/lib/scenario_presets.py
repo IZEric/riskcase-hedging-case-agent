@@ -35,7 +35,7 @@ SYSTEM_PRESETS: dict[str, dict] = {
         "rationale": "下行期利润缓冲薄，同等价格波动杀伤力放大数倍——套保是生存工具，"
                      "覆盖不足是最危险的失败模式（反面教材密集于下行期）；同时现金流紧张，"
                      "需配合分批滚动与保证金预案",
-        "red_lines": {"c1_low": 0.05, "c2_low": 0.10, "c1_high": 1.50, "c2_high": 3.00},
+        "red_lines": {"c1_low": 0.05, "c2_low": 0.10, "c1_high": 0.20, "c2_high": 0.40},
         "emphasis": "下限评价（最差不能比案例库下行期反面教材更差）",
         "param_status": EXPERT_PLACEHOLDER,
     },
@@ -43,7 +43,7 @@ SYSTEM_PRESETS: dict[str, dict] = {
         "preset_id": "system_v1_normal",
         "name": "正常经营（现行口径）",
         "rationale": "带内覆盖 + IFRS 9 双重测试 + 基差管理——与 v1 登记线值一致",
-        "red_lines": {"c1_low": 0.01, "c2_low": 0.02, "c1_high": 1.50, "c2_high": 3.00},
+        "red_lines": {"c1_low": 0.01, "c2_low": 0.02, "c1_high": 0.20, "c2_high": 0.40},
         "emphasis": "带内合规评价",
         "param_status": EXPERT_PLACEHOLDER,
     },
@@ -52,7 +52,7 @@ SYSTEM_PRESETS: dict[str, dict] = {
         "name": "经营乐观（上行期）",
         "rationale": "上行期最危险的两个失败模式是过度自信不套与投机化超配——套保是纪律"
                      "工具，超配线收紧（投机敞口提前预警）",
-        "red_lines": {"c1_low": 0.01, "c2_low": 0.02, "c1_high": 1.00, "c2_high": 2.00},
+        "red_lines": {"c1_low": 0.01, "c2_low": 0.02, "c1_high": 0.10, "c2_high": 0.20},
         "emphasis": "纪律评价（不能滑向投机，要比案例库上行期标杆做得更好）",
         "param_status": EXPERT_PLACEHOLDER,
     },

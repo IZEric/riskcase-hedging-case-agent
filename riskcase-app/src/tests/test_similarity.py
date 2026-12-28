@@ -98,7 +98,8 @@ def test_adoption_matrix():
     assert adoption_action("低相似", "clear") == "行业背景参考"
 
 def test_red_lines_pinned():
-    assert RED_LINES == {"c1_low": 0.01, "c2_low": 0.02, "c1_high": 1.50, "c2_high": 3.00}
+    # v29（2026-12-27 负责人裁定）：超配线下调 150%→20%/300%→40%
+    assert RED_LINES == {"c1_low": 0.01, "c2_low": 0.02, "c1_high": 0.20, "c2_high": 0.40}
 
 def test_simulated_overrides_real_hit():
     # v6 分级下的混合档 fail-closed，与条目顺序无关（控制器 2026-12-03 裁定：
@@ -124,7 +125,7 @@ def test_partial_computable_touching_is_hit():
 
 def test_partial_computable_untouched_is_unknown():
     # 仅一项可算且未触线，另一项无法排除触线 → unknown
-    yearly = [{"year": 2024, "c1": None, "c2": 0.5, "zero_disclosed": False,
+    yearly = [{"year": 2024, "c1": None, "c2": 0.30, "zero_disclosed": False,
                "source_type": "REAL"}]
     assert red_line_status(yearly) == "unknown"
 

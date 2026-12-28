@@ -44,7 +44,7 @@ def test_analyst_keeps_codes_and_verdicts():
     assert "缺口" in out
     # v25：清单三节移除——反面教材由套保策略学习/建议承载
     assert "反面教材" not in out
-    assert "策略学习" in out
+    assert "套保策略" in out
 
 
 def test_boss_drops_codes_keeps_verdicts_and_numbers():
@@ -93,9 +93,9 @@ def test_analyst_quant_section_and_renumber():
     out = render_report(RESULT, "analyst", risk_quant=RQ)
     assert "【二、风险量化】（确定性测算）" in out
     assert "33.9%" in out and "+30%" in out and "29.09" in out
-    assert "套保剩余裸露 99.38%" in out
+    assert "剩余敞口占全额影响的" in out
     # 编号收缩正确：量化节插入后清单节顺延
-    assert "【三、套保策略学习】" in out and "【五、缺口声明】" in out
+    assert "【三、套保策略】" in out and "【五、缺口声明】" in out
 
 
 def test_analyst_without_quant_keeps_legacy_numbering():

@@ -196,7 +196,7 @@ def dim_score(scores: dict[str, float | None], betas: dict[str, float]) -> float
 
 # 红线四线：C1 < 1% 或 C2 < 2% 为低配；C1 > 150% 或 C2 > 300% 为超配。
 # 严格不等式：恰好等于红线值归 clear 侧（比较前 round(v, 4)）。
-RED_LINES = {"c1_low": 0.01, "c2_low": 0.02, "c1_high": 1.50, "c2_high": 3.00}
+RED_LINES = {"c1_low": 0.01, "c2_low": 0.02, "c1_high": 0.20, "c2_high": 0.40}  # v29 超配线下调（150%→20%：名义持仓超采购需求即投机敞口）
 
 
 def red_line_status(yearly: list[dict], red_lines: dict | None = None) -> str:
