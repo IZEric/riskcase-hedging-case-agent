@@ -100,10 +100,8 @@ def build_company_profile(exp: dict, store: dict) -> dict:
                        + ("——缓冲较薄，价格风险是生存问题" if gm_now * 100 < shock_pp * 2
                           else "——尚有一定缓冲"))
 
-    conclusion_parts = [f"敞口方向 {exp.get('direction')}（"
-                        f"{'成本端（买入套保）' if exp.get('direction_code') == 'INPUT_COST' else '销售端（卖出套保）'}），"
-                        f"年末覆盖率 {_pct(exp.get('c1'))}、"
-                        f"年内动用覆盖率 {_pct(exp.get('c2'))}"]
+    # v27b：覆盖率表述已在 lead 套保现状句中完整呈现，结论不再重复
+    conclusion_parts = []
     rl = exp.get("red_line_status")
     if rl == "hit_low":
         conclusion_parts.append("覆盖率低于低配线（红线触发）：套保力度不足，利润对碳酸锂价格裸露")
