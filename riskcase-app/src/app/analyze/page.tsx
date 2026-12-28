@@ -124,9 +124,11 @@ type AnalysisResult = {
 // 报告文本（引擎终端排版）→ 网页呈现：首行拆为标题+元信息徽章，
 // 【小节】转 ## 标题，去掉 ==== / ---- 分隔线，普通行尾双空格强制换行。
 // 仅呈现层转换，引擎输出与 CLI 排版不变。
-function prettifyReport(text: string): { title: string; chips: string[]; notes: string[]; bodyMd: string } {
+function prettifyReport(text: string): { title: string; chips: string[]; notes: string[];
+  bodyMd: string; gapFold?: { summary: string; body: string } } {
   const lines = text.split("\n");
   let inGapFold = false;
+  let gapFold: { summary: string; body: string } | undefined;
   const isSep = (s: string) => /^[=\-]{6,}\s*$/.test(s.trim());
   let i = 0;
   while (i < lines.length && (isSep(lines[i]) || !lines[i].trim())) i += 1;
@@ -159,16 +161,15 @@ function prettifyReport(text: string): { title: string; chips: string[]; notes: 
     if (isSep(raw)) continue;
     const head = t.match(/^【([^】]+)】\s*(.*)$/);
     if (head) {
-      // v30：缺口声明节折叠——用户想看才展开（details/summary 原生折叠）
+      // v30：缺口声明节折叠——单独收集，渲染层用 JSX details（想看才展开）
       if (head[1].includes("缺口声明")) {
-        body.push("<details class=\"gap-fold\">");
-        body.push(`<summary>缺口声明（${head[2].trim() || "点击展开"}）</summary>`);
+        gapFold = { summary: `缺口声明 ${head[2].trim()}`.trim(), body: "" };
         inGapFold = true;
         continue;
       }
-      if (inGapFold && !head[1].includes("缺口声明")) {
-        body.push("</details>");
-        inGapFold = false;
+      if (inGapFold) {
+        if (gapFold) gapFold.body += (gapFold.body ? "\n" : "") + raw.trim();
+        continue;
       }
       body.push(`## ${head[1]}`);
       if (head[2].trim()) body.push(`${head[2].trim()}  `);
@@ -185,8 +186,7 @@ function prettifyReport(text: string): { title: string; chips: string[]; notes: 
       body.push(`${t}  `);
     }
   }
-  if (inGapFold) body.push("</details>");
-  return { title, chips, notes, bodyMd: body.join("\n") };
+  return { title, chips, notes, bodyMd: body.join("\n"), gapFold };
 }
 
 export default function AnalyzePage() {
@@ -817,6 +817,16 @@ export default function AnalyzePage() {
             )}
             <div className="mt-4 border-t border-slate-100 pt-4 text-sm leading-relaxed [&_h2]:mt-5 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-slate-900 [&_h3]:mt-3 [&_h3]:font-semibold [&_strong]:font-semibold [&_strong]:text-red-600 [&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-slate-300 [&_td]:px-2 [&_td]:py-1">
               <Markdown text={pretty.bodyMd} />
+              {pretty.gapFold && (
+                <details className="my-3 rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+                  <summary className="cursor-pointer text-sm font-medium text-slate-600 hover:text-slate-900">
+                    {pretty.gapFold.summary}（点击展开）
+                  </summary>
+                  <div className="mt-2 text-sm leading-relaxed text-slate-700">
+                    <Markdown text={pretty.gapFold.body} />
+                  </div>
+                </details>
+              )}
             </div>
           </div>
         </div>
