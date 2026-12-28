@@ -166,10 +166,10 @@ function prettifyReport(text: string): { title: string; chips: string[]; notes: 
       // v30：缺口声明节折叠——单独收集，渲染层用 JSX details（想看才展开）
       if (head[1].includes("缺口声明") || head[1].includes("数据说明")) {
         if (!inGapFold) {
-          gapFold = { summary: "数据说明（缺口清单 · 真实与仿真数据分类 · 点击展开）", body: "" };
+          gapFold = { summary: "数据说明（缺口清单 · 真实与仿真数据分类）", body: "" };
         }
         inGapFold = true;
-        gapFold.summary = "数据说明（缺口清单 · 真实与仿真数据分类 · 点击展开）";
+        gapFold.summary = "数据说明（缺口清单 · 真实与仿真数据分类）";
         if (head[2].trim()) gapFold.body += (gapFold.body ? "\n" : "") + `**${head[1]} ${head[2].trim()}**`;
         continue;
       }

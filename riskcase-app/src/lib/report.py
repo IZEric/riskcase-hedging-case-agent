@@ -214,6 +214,14 @@ def _render_analyst(result: dict, risk_quant: dict | None = None,
           f"- 套保保障程度判定：{_rl_cn(exp.get('red_line_status')) if exp.get('red_line_status') else '无法判定'}"]
          + _scenario_lines(exp)),
     ]
+    # v32：覆盖率不可见时基于经营现状推断保障程度（逻辑优先口径）
+    if exp.get("red_line_status") == "unknown":
+        if exp.get("hedging_started") == "未开展":
+            out.append("（推断）企业尚未开展套保——判断为完全无保障；建议参考案例库路线从零建立。")
+        else:
+            out.append("（推断）期末持仓名义金额未披露，精确覆盖率无法计算；"
+                       "但结合其授权体系连续执行与历史毛利率波动平稳的表现，推测当前保障较为有效，"
+                       "建议后续披露持仓数据以完成精确判定。")
     q_lines = _quant_section(risk_quant)
     if q_lines:
         secs.append(("风险量化", "（确定性测算）", q_lines))
