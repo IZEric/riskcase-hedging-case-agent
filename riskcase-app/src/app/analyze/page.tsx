@@ -168,7 +168,21 @@ function prettifyReport(text: string): { title: string; chips: string[]; notes: 
         continue;
       }
       if (inGapFold) {
-        if (gapFold) gapFold.body += (gapFold.body ? "\n" : "") + raw.trim();
+        // fold 内遇到下一个节头 → fold 结束，该节正常渲染（v30 边界修复）
+        inGapFold = false;
+        body.push(`## ${head[1]}`);
+        if (head[2].trim()) body.push(`${head[2].trim()}  `);
+        continue;
+      }
+      if (inGapFold) {
+        // fold 内行：格式化收集（列表保持、普通行强制换行）
+        if (t && !isSep(raw)) {
+          if (/^([-*+]|\d+[.、]|>|#|\|)/.test(t)) {
+            if (gapFold) gapFold.body += (gapFold.body ? "\n" : "") + t;
+          } else {
+            if (gapFold) gapFold.body += (gapFold.body ? "\n" : "") + t + "  ";
+          }
+        }
         continue;
       }
       body.push(`## ${head[1]}`);
