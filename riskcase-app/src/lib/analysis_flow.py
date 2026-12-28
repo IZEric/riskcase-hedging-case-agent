@@ -250,7 +250,7 @@ def build_risk_paths(exp: dict, effect: dict | None) -> list[dict]:
 
 
 def build_requirements(exp: dict, effect: dict | None) -> list[dict]:
-    """风险管理需求：由红线状态 + 行情分位确定性推导，优先级排序。
+    """风险管理需求：由套保保障判定 + 行情分位确定性推导，优先级排序。
 
     v14 E：未开展套保 → "从零建立套保体系"四步路线（每步标注针对路径），
     替代常规需求——新企业用户只填基本信息即可获得可操作的建设路线。
