@@ -441,6 +441,42 @@ def build_learning_advice(exp: dict, result: dict, store: dict) -> dict:
             {"title": "您与它的差距（对照学习）", "points": gap},
         ]
         dimensions = [d for d in dimensions if d["points"]]
+        # v34：标杆选择说明（负责人问"为什么向 82% 的亿纬学而不是 83% 的龙蟠"）——
+        # 相似度榜按风险结构相近度排序、好坏同榜；学习标杆只在可参照列里再过
+        # 一道策略画像筛（治理与结果双优的好同学），按好同学中的最高相似度选。
+        # 该说明确定性生成，写进报告让选择逻辑可审计。
+        ranked = result.get("matches") or []
+        sel_note = None
+        if ranked:
+            # "相似度最高"与条形图同口径：取原始分最大者（rank_matches 的采纳
+            # 序会把数据不足者降位，与条形图的原始分排序不一致）
+            top = max(ranked, key=lambda m: m.get("total_score") or 0)
+            top_pct = round((top.get("total_score") or 0) * 100)
+            # matches 条目无 company_name/company_id——从 match_id 解析案例代码
+            # （格式 M-{目标}-REF-{案例}-2025），再查画像（profiles 双键含前缀）
+            top_code = str(top.get("match_id") or "").split("-REF-")[-1].split("-")[0]
+            top_prof = profiles.get(top_code)
+            bench_code = _norm_id(benchmark.get("company_id"))
+            if top_prof and top_code != bench_code:
+                why_map = {
+                    "纸面承诺型": "授权公告连年发布，但附注里查无实际建仓——授权与执行脱节",
+                    "零建仓型": "附注明确披露零持仓，从未实际对冲",
+                    "高配投机型": "持仓规模超出实际经营需要，带投机敞口",
+                    "低配裸露型": "期末持仓远低于覆盖警戒线，价格风险未被对冲",
+                    "低覆盖滚动操作型": "套保缺位、依赖经营弹性（中性观察，不作标杆）",
+                    "待观察型": "披露数据不足，暂不能定策略结论",
+                }
+                reason = why_map.get(top_prof.get("strategy_label"), "策略结构存在明显问题")
+                sel_note = (f"相似度最高的是{top_prof.get('company_name')}"
+                            f"（{top_pct}%），"
+                            f"但它的策略画像为「{top_prof['strategy_label']}」——{reason}，"
+                            "结构不适合学习；学习标杆只在治理与结果双优的好同学中选取，"
+                            f"好同学里与本企业风险结构最相近的是{benchmark.get('company_name')}"
+                            f"（{round((benchmark.get('total_score') or 0) * 100)}%）。"
+                            "宁学结构健康的低一分企业，不学高分的坏结构。")
+            elif top_prof:
+                sel_note = (f"它同时是相似度榜首（{top_pct}%）——风险结构最相近且"
+                            "治理与结果双优，双重最优。")
         lines.append({
             "role": "标杆结构（向它学什么）",
             "company": benchmark.get("company_name"),
@@ -449,6 +485,7 @@ def build_learning_advice(exp: dict, result: dict, store: dict) -> dict:
             "diffs": gap,
             "practices": bp["practices"],
             "dimensions": dimensions,
+            "selection_note": sel_note,
             "wording": f"为什么向它学：{bp['why']}",
         })
     for e in bad_pool[:2]:

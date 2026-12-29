@@ -106,12 +106,24 @@ def test_learning_advice_says_structure():
            "c1": 0.05,
            "target": {"indicators": {"CG2": 0.10, "C4_years_disclosed": 1, "CG4": 0.5}},
            "scenario": {"business_scenario": "optimistic"}}
+    # v34：相似度榜第一 ≠ 标杆企业（画像是坏同学）→ 必须给出标杆选择说明；
+    # 榜首企业需在库内有策略画像（纸面承诺型坏同学）
+    store_b, company_b = _store("BAD", cg2=0.45, cg5=0.0, cg3_n=4)
+    store_b["companies"].append(company_b)
+    store["c_governance"]["companies"].update(store_b["c_governance"]["companies"])
+    store["companies"].append(company_b)
     result = {"referenceable": [{"company_id": "300074", "company_name": "标杆企业",
                                  "total_score": 0.9}],
-              "not_referenceable": []}
+              "not_referenceable": [],
+              "matches": [{"company_name": "BAD", "total_score": 0.95,
+                           "match_id": "M-999-REF-BAD-2025"}]}
     adv = build_learning_advice(exp, result, store)
     first = adv["advice"][0]
     assert first["role"] == "标杆结构（向它学什么）"
+    # v34 标杆选择说明：榜首（坏同学画像）落选的理由要写清
+    sn = first["selection_note"]
+    assert sn and "相似度最高" in sn and "95%" in sn and "纸面承诺型" in sn
+    assert "标杆企业" in sn and "90%" in sn
     dims = {d["title"]: d["points"] for d in first["dimensions"]}
     assert len(dims) == 5                              # 五维度齐备
     assert any("制度与治理" in t for t in dims)

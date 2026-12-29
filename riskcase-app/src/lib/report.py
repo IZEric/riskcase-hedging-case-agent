@@ -236,6 +236,9 @@ def _render_analyst(result: dict, risk_quant: dict | None = None,
         for a in learning["advice"]:
             if a["role"].startswith("标杆"):
                 learn_lines.append(f"### 向谁学：{a.get('company') or ''}（{a.get('label') or ''}）")
+                # v34：标杆选择说明（为什么不是相似度榜第一——学习资格优先于名次）
+                if a.get("selection_note"):
+                    learn_lines.append(f"**标杆选择**：{a['selection_note']}")
                 learn_lines.append(a.get("wording") or "")
                 # v33：五维度分条（制度/衍生品结构/组合规模/经营配套/差距），
                 # 不再一段式长文；效果用结果侧定性描述，不给满分制得分

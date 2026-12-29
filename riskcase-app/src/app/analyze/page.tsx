@@ -517,7 +517,7 @@ export default function AnalyzePage() {
                       </div>
                       {i < lc.steps.length - 1 && (
                         <div className="flex items-center" aria-hidden="true">
-                          <span className="text-2xl font-bold text-brass">↓</span>
+                          <span className="text-3xl font-bold text-brass">→</span>
                         </div>
                       )}
                     </div>
@@ -810,7 +810,7 @@ export default function AnalyzePage() {
           </div>
           <p className="mt-3 text-xs text-slate-400">
             相似度度量的是风险结构（行业、敞口方向、成本结构）的相近程度——结构越相近，该企业的套保经验与教训对贵司越有参照价值；
-            其套保做法的具体差异，见下方"套保策略"。
+            榜单按风险结构相近度排序，好案例与反面教材同榜——学习标杆只在治理与结果双优的好同学中选取（选择理由见下方"套保策略"的"标杆选择"）。
           </p>
         </div>
         );
