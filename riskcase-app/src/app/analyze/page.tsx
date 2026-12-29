@@ -212,7 +212,6 @@ export default function AnalyzePage() {
     lithium_dependence: "主原料",
     procurement_mode: "混合",
   });
-  const [audience, setAudience] = useState<"analyst" | "boss">("analyst");
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -262,7 +261,7 @@ export default function AnalyzePage() {
       const resp = await apiFetch(`${API_BASE}/api/analyze`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ audience, fields, uploaded: uploaded.map((u) => u.filename) }),
+        body: JSON.stringify({ fields, uploaded: uploaded.map((u) => u.filename) }),
       });
       if (resp.status === 401) {
         router.replace("/login");
@@ -285,12 +284,40 @@ export default function AnalyzePage() {
     }
   };
 
-  const report = result
-    ? audience === "boss"
-      ? result.report_boss
-      : result.report_analyst
-    : "";
+  // v35：报告读者选择移除——固定产出稳定的分析师版报告（audience 参数保留在
+  // 引擎/CLI 层，前端不再切换）
+  const report = result ? result.report_analyst : "";
   const pretty = prettifyReport(report);
+
+  const downloadPdf = async () => {
+    if (!report) return;
+    setError("");
+    try {
+      const resp = await apiFetch(`${API_BASE}/api/report/pdf`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ report }),
+      });
+      if (resp.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      if (!resp.ok) {
+        const detail = (await resp.json().catch(() => null))?.detail;
+        throw new Error(detail ?? `HTTP ${resp.status}`);
+      }
+      const blob = await resp.blob();
+      const no = (report.match(/编号 (RC\d+)/) || [])[1];
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `RiskCase_套保风险分析报告_${no ?? Date.now()}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (exc) {
+      setError(exc instanceof Error ? exc.message : "PDF 下载失败");
+    }
+  };
 
   const downloadBundle = () => {
     if (!result?.bundle) return;
@@ -462,19 +489,6 @@ export default function AnalyzePage() {
         </datalist>
 
         <div className="flex flex-wrap items-center gap-4 border-t border-slate-200 pt-4">
-          <span className="text-sm text-slate-700">报告读者：</span>
-          {([["analyst", "专业金融分析师"], ["boss", "企业管理者"]] as const).map(([v, label]) => (
-            <label key={v} className="flex cursor-pointer items-center gap-1.5 text-sm">
-              <input
-                type="radio"
-                name="audience"
-                checked={audience === v}
-                onChange={() => setAudience(v)}
-                className="accent-cyan-600"
-              />
-              {label}
-            </label>
-          ))}
           <button
             onClick={submit}
             disabled={loading}
@@ -821,13 +835,20 @@ export default function AnalyzePage() {
           <div className="rounded-lg border border-slate-200 bg-white p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-semibold text-slate-900">{pretty.title}</h2>
-              {isAdmin && result?.bundle && (
-                <button type="button" onClick={downloadBundle}
+              <div className="flex flex-col items-end gap-1.5">
+                {isAdmin && result?.bundle && (
+                  <button type="button" onClick={downloadBundle}
+                          className="cursor-pointer rounded-lg border border-ink/20 px-3 py-1.5
+                                     text-xs font-medium text-ink transition-colors hover:border-brass hover:text-brass">
+                    下载 JSON（CaseAnalysisBundle）
+                  </button>
+                )}
+                <button type="button" onClick={downloadPdf}
                         className="cursor-pointer rounded-lg border border-ink/20 px-3 py-1.5
                                    text-xs font-medium text-ink transition-colors hover:border-brass hover:text-brass">
-                  下载 JSON（CaseAnalysisBundle）
+                  下载报告 PDF
                 </button>
-              )}
+              </div>
             </div>
             {pretty.chips.length > 0 && (
               <div className="mt-2 flex flex-wrap items-center gap-1.5">

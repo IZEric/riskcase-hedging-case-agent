@@ -16,11 +16,11 @@ import shutil
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ValidationError
 
-from src.lib import analysis_flow, analyze, auth, company_view, qa, report, vstore
+from src.lib import analysis_flow, analyze, auth, company_view, pdf_export, qa, report, vstore
 from src.lib.analyze import CompanyForm
 from src.lib.data_store import load_all
 
@@ -185,6 +185,25 @@ def analyze_endpoint(req: AnalyzeRequest,
             "report_boss": report.render_report(result, "boss",
                                                 risk_quant=flow.get("risk_quant"),
                                                 scenario_anchor=flow.get("scenario_anchor"))}
+
+
+class ReportPdfRequest(BaseModel):
+    report: str   # render_report 产出的报告文本（report_analyst），确定性转排
+
+
+@app.post("/api/report/pdf")
+def report_pdf_endpoint(req: ReportPdfRequest,
+                        user: dict = Depends(require_roles("admin", "user"))) -> Response:
+    """报告 PDF 导出（v35）：文本 → PDF 确定性转排，不调 LLM、不重算分数。"""
+    if not req.report.strip():
+        raise HTTPException(400, "report 文本为空，无法导出")
+    try:
+        pdf = pdf_export.render_pdf(req.report)
+    except Exception as exc:   # fail-loud：排版失败不能静默返回坏文件
+        raise HTTPException(500, f"PDF 生成失败：{exc}") from exc
+    return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition":
+                             "attachment; filename=riskcase-report.pdf"})
 
 
 @app.get("/api/companies")
