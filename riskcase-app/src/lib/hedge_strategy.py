@@ -26,6 +26,16 @@ TARGET_CN_FIELDS = {
     "CG4": "套保工具组合", "C1": "年末覆盖率（金标准）", "C2": "年内动用覆盖率（金标准）",
 }
 
+# 衍生品工具角色（学习建议"衍生品结构"维度用——每种工具管什么风险；
+# 参数口径与 _demo_operation_params 推演一致）
+_TOOL_ROLES = {
+    "期货": "按现货采购计划分批开仓，锁定基准采购成本——基础工具，占用保证金但无权利金支出",
+    "期权": "买入看跌/看涨期权管理极端行情——行权价按建仓时盘面价下浮 3%-5% 虚值设定，"
+            "权利金约为合约价值的 2%-4%，用确定的小成本换取尾部保护",
+    "掉期": "场外掉期合约按月结算价差，平滑月度之间的价格波动",
+    "远期": "与上游供应商签订远期锁价合同，固定下一季度采购价格",
+}
+
 
 def _pct(v, digits: int = 1) -> str:
     return "—" if v is None else f"{round(float(v) * 100, digits):g}%"
@@ -182,6 +192,10 @@ def infer_strategy(case_id: str, company: dict, store: dict) -> dict:
             if year_cost:
                 c1_real = c1 / year_cost     # 覆盖率（与红线同口径）
 
+    neg_ev = (company.get("effect_verification") or {}).get("negative_gm_years") or 0
+    effect_desc = (f"毛利率年度间波动 {gm_vol:g} 个百分点"
+                   + (f"，出现过 {neg_ev} 个负毛利年度" if neg_ev else "，未出现负毛利年度")
+                   ) if gm_vol is not None else None
     structure = {
         "system_disclosure": ({0.0: "未披露制度", 0.5: "有公告未提及制度", 1.0: "制度齐备"}.get(
             cg1, "未披露制度") if cg1 is not None else "未披露制度"),
@@ -190,6 +204,8 @@ def infer_strategy(case_id: str, company: dict, store: dict) -> dict:
         "instruments": cg4_items,
         "effect_score_pct": _pct_num(cg5),
         "effect_classification": ev,
+        "effect_desc": effect_desc,
+        "coverage_pct": _pct_num(c1_real) if c1_real is not None else None,
         "real_position_evidence": (bool(margin_balance) or c1_real is not None or zero_real),
     }
 
@@ -332,7 +348,13 @@ def _target_structure(exp: dict, store: dict, form_summary: dict | None) -> dict
 
 
 def build_learning_advice(exp: dict, result: dict, store: dict) -> dict:
-    """策略学习建议（老师问题 4 的最终出口）：向谁学、学怎样的结构、差在哪。"""
+    """策略学习建议（老师问题 4 的最终出口）：向谁学、学怎样的结构、差在哪。
+
+    v33（负责人反馈）：标杆不再输出一段式长文——按"制度与治理 / 衍生品结构 /
+    套保组合与规模 / 经营策略配套 / 您与它的差距"五个维度分条呈现，每条给
+    具体值；效果不再给"满分 100"式得分（结果代理分是内部评分口径，对读者
+    是黑话），改用结果侧定性描述（毛利率波动等真实数据）。
+    """
     scenario = (exp.get("scenario") or {}).get("business_scenario") or "normal"
     target = _target_structure(exp, store, exp.get("form_summary"))
     profiles = {}
@@ -354,37 +376,80 @@ def build_learning_advice(exp: dict, result: dict, store: dict) -> dict:
     if benchmark:
         bp = profiles[benchmark["company_id"]]
         st = bp["structure"]
-        diffs = []
-        # 标杆的实际操作叙述（若有真实附注/保证金证据）进建议
-        if bp.get("operations"):
-            diffs.append("它的实际操作：" + "；".join(bp["operations"]))
+
+        # —— 您与它的差距（干净句式，条件后缀，不拖空破折号） ——
+        gap = []
         if target.get("authorized_ratio_pct") is not None and st.get("authorized_ratio_pct") is not None:
-            diffs.append(f"套保额度占年成本比例：您 {target['authorized_ratio_pct']:g}% vs 它 {st['authorized_ratio_pct']:g}%"
-                         + ("（您偏低——可评估提升授权规模）" if target["authorized_ratio_pct"] < st["authorized_ratio_pct"]
-                            else "（您不低——关键在执行落实）"))
+            ta, sa = target["authorized_ratio_pct"], st["authorized_ratio_pct"]
+            gap.append(f"授权强度：它约为年营业成本的 {sa:g}%，您为 {ta:g}%"
+                       + ("——您偏低，可评估提升授权规模" if ta < sa else "——规模不低，关键在执行落实"))
         if st.get("consecutive_years"):
-            diffs.append(f"制度化程度：它连续 {st['consecutive_years']} 年逐年披露套保方案，"
-                         f"您披露年数 {target.get('consecutive_years') or 0} 年——"
-                         + ("逐年滚动披露是制度化执行的标志" if (target.get("consecutive_years") or 0) < st["consecutive_years"] else ""))
+            tn = target.get("consecutive_years") or 0
+            gap.append(f"制度化程度：它连续 {st['consecutive_years']} 年逐年披露套保方案，您已披露 {tn} 年"
+                       + ("——逐年滚动披露是制度化执行最直接的标志" if tn < st["consecutive_years"] else ""))
         if st.get("instruments"):
-            diffs.append(f"工具组合：它披露 {'、'.join(st['instruments'])}（{len(st['instruments'])} 种），"
-                         f"您披露 {target.get('instruments_count') or 0} 种——"
-                         + ("可研究多工具组合的风险分层作用" if (target.get("instruments_count") or 0) < len(st["instruments"]) else ""))
+            tk = target.get("instruments_count") or 0
+            gap.append(f"工具组合：它披露 {'、'.join(st['instruments'])}（{len(st['instruments'])} 种），您披露 {tk} 种"
+                       + ("——可评估引入期权/场外工具做风险分层" if tk < len(st["instruments"]) else ""))
+        if target.get("coverage_pct") is not None and st.get("coverage_pct") is not None:
+            tc, sc = target["coverage_pct"], st["coverage_pct"]
+            gap.append(f"覆盖水平：您年末覆盖率约 {tc:g}%，它约 {sc:g}%"
+                       + ("——可对照它的建仓节奏评估是否提升覆盖" if tc < sc else ""))
+
+        # —— 维度一：制度与治理 ——
+        gov = []
+        if st.get("system_disclosure") == "制度齐备":
+            gov.append("设有正式套保管理制度并经董事会/股东会审议（公告披露制度文件）"
+                       "——套保决策有明确授权链条，谁批、批多少、怎么用都有章可循")
+        if st.get("consecutive_years"):
+            gov.append(f"连续 {st['consecutive_years']} 年逐年发布套保方案：年初审议额度、年内分批执行、"
+                       "期末专项报告——套保已嵌入年度经营计划，而非临时应对")
+        # —— 维度二：衍生品结构 ——
+        deriv = [f"{tool}：{_TOOL_ROLES.get(tool, '按公告披露用途服务现货采购与销售')}"
+                 for tool in (st.get("instruments") or [])]
+        if len(st.get("instruments") or []) >= 2:
+            deriv.append("多工具分层防线：基础工具锁定基准成本，衍生工具管理极端行情、衔接现货节奏"
+                         "——风险不依赖单一工具，单一工具失效时仍有缓冲")
+        # —— 维度三：套保组合与规模 ——
+        port = []
+        if st.get("authorized_ratio_pct") is not None:
+            port.append(f"授权额度与经营规模挂钩：约为年营业成本的 {st['authorized_ratio_pct']:g}%，"
+                        "年度审议、额度在授权期限内可循环滚动使用——既保证覆盖能力，"
+                        "也防止套保规模脱离实际经营需要")
+        port.append("覆盖规模控制带：期末持仓名义金额保持在年营业成本的 1%（低配警戒线）以上、"
+                    "20%（超配警戒线）以下——既不裸露，也不变相投机")
+        if st.get("real_position_evidence"):
+            mb = []
+            for c in (store.get("companies") or []):
+                if c.get("company_id") == benchmark["company_id"]:
+                    mb = (c.get("actual_margin_balance") or {}).get("series") or []
+                    break
+            if mb:
+                last = mb[-1]
+                port.append(f"实际保证金投入可查证：期末余额 {last.get('margin_balance_yi')} 亿元"
+                            f"（截至 {last.get('as_of')}）——公告承诺落实到真实持仓，而非纸面额度")
+        # —— 维度四：经营策略配套 ——
+        biz = list(bp.get("operations") or [])
+        if st.get("effect_desc"):
+            biz.append(f"效果验证（结果侧）：{st['effect_desc']}——利润平稳有数据支撑，"
+                       "效果验证与披露制度形成闭环，不满足预期时回溯覆盖比例与工具结构")
+        dimensions = [
+            {"title": "制度与治理（套保怎么管起来）", "points": gov},
+            {"title": "衍生品结构（用什么工具、各管什么风险）", "points": deriv},
+            {"title": "套保组合与规模（覆盖配比怎么定）", "points": port},
+            {"title": "经营策略配套（怎么衔接现货与经营节奏）", "points": biz},
+            {"title": "您与它的差距（对照学习）", "points": gap},
+        ]
+        dimensions = [d for d in dimensions if d["points"]]
         lines.append({
             "role": "标杆结构（向它学什么）",
             "company": benchmark.get("company_name"),
             "label": bp["strategy_label"],
             "structure": st,
-            "diffs": diffs,
+            "diffs": gap,
             "practices": bp["practices"],
-            "wording": (
-                f"向{benchmark.get('company_name')}学习（{bp['strategy_label']}）："
-                f"它的覆盖结构是——套保额度占年成本比例 {_pct(st.get('authorized_ratio_pct'))}"
-                f"（以年营业成本为基数的授权额度比例）、连续 {st.get('consecutive_years')} 年"
-                f"逐年披露套保方案、工具组合 {'、'.join(st.get('instruments') or []) or '未披露'}、"
-                f"套保效果得分 {st.get('effect_score_pct') if st.get('effect_score_pct') is not None else '—'}（满分 100）"
-                + (f"。与您（{exp.get('company_name')}）的差异：" + "；".join(diffs) if diffs else "")
-                + ("。可操作做法：" + "；".join(bp["practices"]) if bp["practices"] else "")),
+            "dimensions": dimensions,
+            "wording": f"为什么向它学：{bp['why']}",
         })
     for e in bad_pool[:2]:
         bp = profiles.get(e.get("company_id")) or {}

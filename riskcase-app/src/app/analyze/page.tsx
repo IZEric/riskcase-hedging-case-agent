@@ -371,15 +371,19 @@ export default function AnalyzePage() {
             <legend className="mb-3 text-sm font-medium text-slate-900">{group}</legend>
             <div className="grid gap-4 sm:grid-cols-2">
               {FIELDS.filter((f) => f.group === group).map((f) => (
-                <label key={f.name} className="block text-sm">
-                  <span className="text-slate-700" title={f.hint ?? ""}>
-                    {f.label}
-                    {f.hint && (
-                      <span aria-hidden="true" className="ml-1 cursor-help text-cyan-600" title={f.hint}>?</span>
-                    )}
-                  </span>
-                  {f.type === "chips" ? (
-                    <div className="flex flex-wrap gap-2">
+                f.type === "chips" ? (
+                  // v33 修复：chips 按钮不得嵌在 <label> 里——浏览器会把点击
+                  // 隐式转发给 label 关联控件（第一个按钮），造成连点错乱
+                  // （点"掉期"实际把"期货"也切了）。改用 div + functional
+                  // setState（连点也按最新值计算，不再读旧闭包）。
+                  <div key={f.name} className="block text-sm">
+                    <span className="text-slate-700" title={f.hint ?? ""}>
+                      {f.label}
+                      {f.hint && (
+                        <span aria-hidden="true" className="ml-1 cursor-help text-cyan-600" title={f.hint}>?</span>
+                      )}
+                    </span>
+                    <div className="mt-1 flex flex-wrap gap-2">
                       {["期货", "期权", "掉期", "远期", "其他衍生品"].map((tool) => {
                         const cur = (values[f.name] ?? "").split(",").filter(Boolean);
                         const selected = cur.includes(tool);
@@ -390,10 +394,13 @@ export default function AnalyzePage() {
                           <button
                             key={tool}
                             type="button"
-                            onClick={() => {
-                              const next = selected ? cur.filter((x) => x !== tool) : [...cur, tool];
-                              setField(f.name, next.join(","));
-                            }}
+                            onClick={() => setValues((v) => {
+                              const list = ((v[f.name] ?? "") as string).split(",").filter(Boolean);
+                              const next = list.includes(tool)
+                                ? list.filter((x) => x !== tool)
+                                : [...list, tool];
+                              return { ...v, [f.name]: next.join(",") };
+                            })}
                             className={"cursor-pointer rounded-full border px-3 py-1 text-xs transition-colors " + cls}
                           >
                             {tool}
@@ -401,7 +408,16 @@ export default function AnalyzePage() {
                         );
                       })}
                     </div>
-                  ) : f.type === "select" ? (
+                  </div>
+                ) : (
+                <label key={f.name} className="block text-sm">
+                  <span className="text-slate-700" title={f.hint ?? ""}>
+                    {f.label}
+                    {f.hint && (
+                      <span aria-hidden="true" className="ml-1 cursor-help text-cyan-600" title={f.hint}>?</span>
+                    )}
+                  </span>
+                  {f.type === "select" ? (
                     <select
                       value={values[f.name] ?? ""}
                       onChange={(e) => setField(f.name, e.target.value)}
@@ -431,6 +447,7 @@ export default function AnalyzePage() {
                     />
                   )}
                 </label>
+                )
               ))}
             </div>
           </fieldset>
@@ -793,7 +810,7 @@ export default function AnalyzePage() {
           </div>
           <p className="mt-3 text-xs text-slate-400">
             相似度度量的是风险结构（行业、敞口方向、成本结构）的相近程度——结构越相近，该企业的套保经验与教训对贵司越有参照价值；
-            其套保做法的具体差异，见上方"套保策略学习"。
+            其套保做法的具体差异，见下方"套保策略"。
           </p>
         </div>
         );

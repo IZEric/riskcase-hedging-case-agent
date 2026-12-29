@@ -180,8 +180,11 @@ def test_split_matches_follows_task5_trio(store):
     # 红线 hit（裕能/富临）+ 纸面套保警告（万润/龙蟠/德方/天赐/丰元：授权承诺
     # ≥板块中位 0.1873 但 C-G5≤0.2 且无实际持仓披露——占位规则待专家校准）；
     # 多氟多低相似入 background；中矿卖出端出局备查
+    # v33（2026-12-29）：宁德 CG2 修正为商品口径（2025 年度商品套保合约价值上限
+    # 600 亿 ÷ 成本 3448 亿 = 17.4%，真实公告来源）——此前误挂外汇口径 2240 亿
+    # （占成本 65%），修正后 C-G2 贴近板块中位、得分上升，排序从第 4 升至第 3
     assert [e["company_id"] for e in split["referenceable"]] == \
-        ["002074.SZ", "300919.SZ", "300014.SZ", "300207.SZ", "300750.SZ",
+        ["002074.SZ", "300919.SZ", "300750.SZ", "300014.SZ", "300207.SZ",
          "688275.SH", "300037.SZ"]
     not_ref_ids = [e["company_id"] for e in split["not_referenceable"]]
     assert not_ref_ids[1:3] == ["301358.SZ", "300432.SZ"]   # 红线反面教材（德方仿真 hit 调制后并列在前段）
@@ -240,12 +243,14 @@ def test_run_analysis_form_run_restores_task5_trio(store):
     # v12（框架 v2，2026-12-26）：反面教材 = 红线 2 家（裕能/富临）+ 纸面套保
     # 警告 5 家（万润/龙蟠/德方/天赐/丰元）；可参照 = 治理与结果双优 6 家
     # （与 split_matches 版同构——表单 CG 值经 target 组装走同一条评分链路）
+    # v33（2026-12-29）：宁德 CG2 修正为商品口径 600 亿（17.4%）——排序第 4→第 3；
+    # 自匹配剔除生效：欣旺达 300207.SZ 本身在案例库，不再出现在可参照列
     assert [e["company_id"] for e in r["not_referenceable"]] == \
         ["300769.SZ", "301358.SZ", "300432.SZ", "002709.SZ", "603906.SH",
          "002805.SZ"]
     assert [e["company_id"] for e in r["referenceable"]] == \
-        ["002074.SZ", "300919.SZ", "300014.SZ", "300207.SZ", "300750.SZ",
-         "688275.SH", "300037.SZ"]
+        ["002074.SZ", "300919.SZ", "300750.SZ", "300014.SZ", "688275.SH",
+         "300037.SZ"]
     background_ids = [e["company_id"] for e in r["background"]]
     assert "002407.SZ" in background_ids                   # 多氟多低相似 → 行业背景
     assert "002738.SZ" in background_ids                   # 中矿 coverage 不足 → 备查

@@ -88,13 +88,19 @@ def test_insufficient_data():
 
 
 def test_learning_advice_says_structure():
-    """学习建议必须说清"学习怎样的结构"——含具体结构值与差异（负责人要求）。"""
+    """学习建议必须说清"学习怎样的结构"——五维度分条 + 具体结构值与差距（负责人要求）。
+
+    v33：一段式 wording 改为 dimensions 分条（制度与治理/衍生品结构/套保组合
+    与规模/经营策略配套/您与它的差距）；效果不再给"满分 100"式得分——结果
+    代理分是内部评分口径，报告侧改用结果侧定性描述（负责人 2026-12-29 反馈）。
+    """
     store, _ = _store("300074", cg1=1.0, cg2=0.45, cg3_n=6,
                       cg4=("期货", "期权", "掉期"), cg5=0.85)
     company_g = {"company_id": "300074", "company_name": "标杆企业",
-                 "effect_verification": {"classification": "STABLE_EFFECTIVE"}}
+                 "effect_verification": {"classification": "STABLE_EFFECTIVE",
+                                         "gm_volatility_pp": 0.9, "negative_gm_years": 0}}
     store["companies"].append(company_g)
-    
+
     exp = {"company_id": "999", "company_name": "用户企业",
            "direction_code": "INPUT_COST", "hedging_started": "已开展",
            "c1": 0.05,
@@ -104,9 +110,22 @@ def test_learning_advice_says_structure():
                                  "total_score": 0.9}],
               "not_referenceable": []}
     adv = build_learning_advice(exp, result, store)
-    assert adv["advice"][0]["role"] == "标杆结构（向它学什么）"
-    w = adv["advice"][0]["wording"]
-    assert "套保额度占年成本比例" in w and "45%" in w   # 结构具体值（v15 中文术语）
-    assert "连续 6 年" in w
-    assert "您的差异" in w or "差异" in w
-    assert adv["advice"][0]["diffs"]                   # 差异点清单在案
+    first = adv["advice"][0]
+    assert first["role"] == "标杆结构（向它学什么）"
+    dims = {d["title"]: d["points"] for d in first["dimensions"]}
+    assert len(dims) == 5                              # 五维度齐备
+    assert any("制度与治理" in t for t in dims)
+    assert any("衍生品结构" in t for t in dims)
+    assert any("套保组合与规模" in t for t in dims)
+    assert any("经营策略配套" in t for t in dims)
+    assert any("差距" in t for t in dims)
+    all_points = [p for pts in dims.values() for p in pts]
+    assert any("45%" in p for p in all_points)         # 授权强度具体值
+    assert any("连续 6 年" in p for p in all_points)   # 连续披露年数
+    assert any(p.startswith("期货：") for p in all_points)   # 工具角色落到品种
+    assert any("行权价" in p for p in all_points)      # 期权给到参数级
+    assert not any("满分" in p for p in all_points)    # 不再出现满分制得分
+    assert "满分" not in first["wording"]
+    gap_pts = dims[[t for t in dims if "差距" in t][0]]
+    assert gap_pts                                     # 差异点清单在案
+    assert adv["advice"][0]["diffs"] == gap_pts

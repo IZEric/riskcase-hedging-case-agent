@@ -206,13 +206,17 @@ def _render_analyst(result: dict, risk_quant: dict | None = None,
            _LINE]
     # 节集合（标题, 行内缀, 正文行）——编号按实际节序生成；
     # risk_quant 缺席时整体少一节、编号自动收缩（CLI 兼容）。
+    _fs = exp.get("form_summary") or {}
+    _mu, _mc = _fs.get("margin_used_100m"), _fs.get("authorized_margin_cap_100m")
+    _exp_lines = [f"- 敞口方向：{exp.get('direction') or '?'}——{_DIRECTION_CN.get(exp.get('direction_code') or '', '未判定')}",
+                  f"- 覆盖率（期末期货持仓名义金额 ÷ 全年营业成本）：年末 {_pct(exp.get('c1'))}、年内动用 {_pct(exp.get('c2'))}",
+                  f"- 警戒标准：{_red_line_values()}",
+                  f"- 套保保障程度判定：{_rl_cn(exp.get('red_line_status')) if exp.get('red_line_status') else '无法判定'}"]
+    if _mu is not None and _mc is not None and exp.get("margin_usage_pct") is not None:
+        _exp_lines.append(f"- 保证金投入：已用 {_mu:g} 亿元 ÷ 授权上限 {_mc:g} 亿元"
+                          f"＝占用 {_pct(exp['margin_usage_pct'] / 100)}")
     secs: list[tuple[str, str, list[str]]] = [
-        ("敞口判断", "",
-         [f"- 敞口方向：{exp.get('direction') or '?'}——{_DIRECTION_CN.get(exp.get('direction_code') or '', '未判定')}",
-          f"- 覆盖率（期末期货持仓名义金额 ÷ 全年营业成本）：年末 {_pct(exp.get('c1'))}、年内动用 {_pct(exp.get('c2'))}",
-          f"- 警戒标准：{_red_line_values()}",
-          f"- 套保保障程度判定：{_rl_cn(exp.get('red_line_status')) if exp.get('red_line_status') else '无法判定'}"]
-         + _scenario_lines(exp)),
+        ("敞口判断", "", _exp_lines + _scenario_lines(exp)),
     ]
     # v32：覆盖率不可见时基于经营现状推断保障程度（逻辑优先口径）
     if exp.get("red_line_status") == "unknown":
@@ -233,16 +237,12 @@ def _render_analyst(result: dict, risk_quant: dict | None = None,
             if a["role"].startswith("标杆"):
                 learn_lines.append(f"### 向谁学：{a.get('company') or ''}（{a.get('label') or ''}）")
                 learn_lines.append(a.get("wording") or "")
-                st = a.get("structure") or {}
-                if st:
+                # v33：五维度分条（制度/衍生品结构/组合规模/经营配套/差距），
+                # 不再一段式长文；效果用结果侧定性描述，不给满分制得分
+                for dim in a.get("dimensions") or []:
                     learn_lines.append("")
-                    learn_lines.append("| 结构要素 | 数值 |")
-                    learn_lines.append("|---|---|")
-                    learn_lines.append(f"| 套保制度 | {st.get('system_disclosure', '—')} |")
-                    learn_lines.append(f"| 套保额度占年成本 | {_pct(st.get('authorized_ratio_pct'))} |")
-                    learn_lines.append(f"| 连续披露年数 | {st.get('consecutive_years', '—')} 年 |")
-                    learn_lines.append(f"| 工具组合 | {'、'.join(st.get('instruments') or []) or '—'} |")
-                    learn_lines.append(f"| 套保效果得分 | {st.get('effect_score_pct') if st.get('effect_score_pct') is not None else '—'}（满分 100） |")
+                    learn_lines.append(f"**{dim.get('title') or ''}**")
+                    learn_lines.extend(f"- {p}" for p in (dim.get("points") or []))
             elif a["role"].startswith("反面"):
                 learn_lines.append(f"### 避免什么：{a.get('company') or ''}（{a.get('label') or ''}）")
                 learn_lines.append(a.get("why") or "")

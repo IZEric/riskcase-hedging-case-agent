@@ -259,6 +259,11 @@ def judge_exposure(form: CompanyForm) -> dict:
             "c2": c2,
             "red_line_status": red_line,
             "hedging_started": form.hedging_started,
+            # v33：保证金占用比例确定性预计算（此前 LLM 自算 27.03% 这类衍生值，
+            # 违反"LLM 不算分"纪律——明细先算好，LLM 照读）
+            "margin_usage_pct": ((form.margin_used_100m / form.authorized_margin_cap_100m * 100)
+                                 if (form.margin_used_100m and form.authorized_margin_cap_100m
+                                     and form.authorized_margin_cap_100m > 0) else None),
             "hedging_note": ("企业尚未开展套保业务：覆盖率按 0 计（明确未建仓），"
                              "这是\"完全没有保障\"的警示，非操作不当；建议按\"从零建立套保体系\""
                              "路线推进" if form.hedging_started == "未开展" else None),
@@ -413,7 +418,10 @@ def split_matches(ranked: list[dict], store: dict) -> dict:
 
 # 四规则逐字（控制器 2026-12-01 裁定 3；改动即纪律变更，须走计划变更）
 ADVICE_RULES = (
-    "一、只依据明细，数字照读不许增删改。\n"
+    "一、只依据明细，数字照读不许增删改——数字必须按明细中的原样写法照抄："
+    "禁止补零或改写小数位数（如把 600 写成 600.00、把 18.6 写成 18.60）；"
+    "禁止自选百分比/小数换算形态（明细给 0.32 就写 0.32、给 32% 就写 32%）；"
+    "禁止自己计算明细中没有的数字（如用两数相除得出占比——明细没有的数值一律视为暂无数据）。\n"
     "二、条件推断必须“若……则……”句式表达，禁用断言词"
     "[将导致/必然/已造成/实际亏损/公司损失]（直接来源支撑的事实平叙除外）。\n"
     "三、仿真数据的统一说明由系统在报告尾部数据说明节呈现，建议正文不必重复生成数据缺口或仿真说明类章节。\n"
@@ -447,7 +455,15 @@ def build_advice_prompt(analysis: dict, audience: str = "analyst",
     if summary is None:
         summary = {k: exposure.get(k) for k in
                    ("company_id", "company_name", "direction", "direction_code", "as_of")}
-    nine = [{k: m.get(k) for k in MATCH_KEYS} for m in matches]
+    # v33：九键里的 red_line_status 裸枚举（clear/hit）译成中文再进 prompt——
+    # LLM 有照抄输入明细的前科（"判定为 clear"泄漏），bundle 输出不受影响
+    _rl_cn_p = {"hit": "存在风险", "clear": "正常", "unknown": "无法判定"}
+    nine = []
+    for m in matches:
+        d = {k: m.get(k) for k in MATCH_KEYS}
+        if d.get("red_line_status"):
+            d["red_line_status"] = _rl_cn_p.get(d["red_line_status"], d["red_line_status"])
+        nine.append(d)
     rules = ADVICE_RULES + ("\n" + AUDIENCE_BOSS_RULE if audience == "boss" else "")
     lines = ["【角色】企业套保风险分析助手，基于结构化明细撰写分析建议。",
              "【输出纪律】",
@@ -456,11 +472,24 @@ def build_advice_prompt(analysis: dict, audience: str = "analyst",
         lines += ["【用户上传资料】（企业自行提供，视为已核实用户提供数据，"
                   "引用时注明出自用户上传文件）"]
         lines += [f"- {d['filename']}：{d['text'][:1500]}" for d in extra_docs]
+    # v33：判定枚举先译成中文再进 prompt（此前裸值 clear/hit 会原文泄漏进建议——
+    # 规则五禁内部词，但 LLM 照抄了输入明细里的英文枚举）
+    rl_cn = {"hit": "存在风险", "clear": "正常", "unknown": "无法判定"}.get(
+        exposure.get("red_line_status") or "", "无法判定")
+    # v33：保证金口径预计算值随敞口判断进 prompt（LLM 照读，不自算）
+    mu = summary.get("margin_used_100m")
+    mc = summary.get("authorized_margin_cap_100m")
+    margin_line = (f"，保证金占用比例（已用 {mu:g} 亿 ÷ 授权上限 {mc:g} 亿）"
+                   f"＝ {exposure['margin_usage_pct']:.1f}%"
+                   if exposure.get("margin_usage_pct") is not None else "")
     lines += ["【目标企业表单摘要】",
              json.dumps(summary, ensure_ascii=False),
              f"【敞口判断】方向 {exposure.get('direction') or '?'}"
              f"（{_DIRECTION_CN_MAP.get(exposure.get('direction_code') or '', '未判定')}），"
-             f"套保保障程度判定 {exposure.get('red_line_status') or '无法判定'}",
+             f"套保保障程度判定：{rl_cn}"
+             + (f"，年末覆盖率 {exposure['c1'] * 100:.2f}%、年内动用覆盖率 {exposure['c2'] * 100:.2f}%"
+                if exposure.get("c1") is not None and exposure.get("c2") is not None else "")
+             + margin_line,
              "【匹配明细】（九键结构化 JSON，全部分数由确定性代码算定）",
              json.dumps(nine, ensure_ascii=False),
              "【缺口清单】",
@@ -559,12 +588,20 @@ def run_analysis(form: CompanyForm, store: dict,
     exp = judge_exposure(form)
     missing_e = _inject_market_e(exp, store)
     target = exp["target"]
+    # v33：自匹配剔除——目标企业本身也在案例库（如宁德 300750.SZ 既是用户
+    # 也是案例）时，自己不能做自己的参照标杆（与档案页相似企业同规剔除）。
+    # 键归一为交易所前缀，兼容 .SZ/.SH 后缀写法差异。
+    target_code = str(form.company_id or "").split(".")[0]
     matches = [score_match(target, company, store)
-               for company in store.get("companies", [])]
+               for company in store.get("companies", [])
+               if str(company.get("company_id") or "").split(".")[0] != target_code]
+    self_excluded = len(matches) < len(store.get("companies", []))
     ranked = rank_matches(matches)
     split = split_matches(ranked, store)
-
     gaps = list(exp["data_gaps"])
+    if self_excluded:
+        gaps.insert(0, f"目标企业 {form.company_name}（{form.company_id}）本身在案例库内，"
+                       "相似度与参照结论已剔除自匹配（自己不做自己的标杆）")
     if missing_e:
         gaps.append("目标侧 E 维（" + "、".join(missing_e) + "）共享行情参考缺值"
                     "（data/market_reference.json 未配置），置 null，配对 coverage 相应下降")
