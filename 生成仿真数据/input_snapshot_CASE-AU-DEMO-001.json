@@ -1,0 +1,78 @@
+{
+ "generated_at": "2026-12-20",
+ "note": "CaseAnalysisBundle CASE-AU-DEMO-001 的输入快照：WIND 原始返回文件清单与哈希",
+ "files": [
+  {
+   "file": "_wind_raw/chj_fy25.json",
+   "sha256": "25719f404f2bf760b3fafc5eb5de4ba1a26d33c6a3106241c5bf20e197b7b160"
+  },
+  {
+   "file": "_wind_raw/cnau_hedge_ann.json",
+   "sha256": "5e5d689ebd3e4aa387cda35cf85990ca6c49877114679711a7eec3dd258f3048"
+  },
+  {
+   "file": "_wind_raw/ctf_hedge_ann.json",
+   "sha256": "9fcbe1f91f1e39f85db38ee1263b057114c6a44ac70bfbcfb435087c0da0d619"
+  },
+  {
+   "file": "_wind_raw/edb_spot_search.json",
+   "sha256": "fe6c473e119da86575af69702f3b7279f22ad34a9c0ebddb1299101acbb80c2b"
+  },
+  {
+   "file": "_wind_raw/edb_spot_series.json",
+   "sha256": "62a13fcd0eb1507b1ad852cff1693fec8aab19806daa23e59cc9ade34410aeec"
+  },
+  {
+   "file": "_wind_raw/fut_2023.json",
+   "sha256": "5ab3d0c47ee032a2d1f55762af239d753eced9ca27c2ba6c3eb1d3e3725c75e7"
+  },
+  {
+   "file": "_wind_raw/fut_2024.json",
+   "sha256": "1337ed0b2874db5a7dc39a3194c3047025f960df17909f543ea5fee5a3a9e6c9"
+  },
+  {
+   "file": "_wind_raw/fut_2025.json",
+   "sha256": "a518d512b11e64024a54fad80624f2f7fceb80986906c31bdc150a4af179f3a2"
+  },
+  {
+   "file": "_wind_raw/fut_2026.json",
+   "sha256": "f30bbb432fa3b7bde6fa6622feeb1938e40a4ab47d5a0078f2780e152f69fa99"
+  },
+  {
+   "file": "_wind_raw/laopu_announcements_hedge.json",
+   "sha256": "08a42de37c05eaabd95e1a0b629d94b0bd3d9c32177da99db9f8947f948c0a84"
+  },
+  {
+   "file": "_wind_raw/laopu_annual_procurement.json",
+   "sha256": "a991f9517dcfe8ff3fc1f76fef34c11fd5bdf68981d5889fbde0304698285701"
+  },
+  {
+   "file": "_wind_raw/laopu_ar_hedge.json",
+   "sha256": "ecf07ed71739365c65e99cbebe59c1875e6669a11cc1f655cd4c62941bd91916"
+  },
+  {
+   "file": "_wind_raw/laopu_finance_fy23_25.json",
+   "sha256": "b77db1f055c73a661af4253fce593b8f459171dd96bd586f59e00c92fcd081fe"
+  },
+  {
+   "file": "_wind_raw/laopu_finance_h1fy26.json",
+   "sha256": "cdb9cbce7fc45707e0d5bcd6cf2f35329357c451c771efe8e14d2a8cfba61aee"
+  },
+  {
+   "file": "_wind_raw/lfx_fy25.json",
+   "sha256": "a154c6c84c9b2149f78ed9db397c24463d67af6b6ccb398bb3ebc9f6d7bf30bd"
+  },
+  {
+   "file": "_wind_raw/mingpai_fy25.json",
+   "sha256": "da60f2239497816550fa87eb73437d7b8e63b8b12d06e0961da2a1143fc452bc"
+  },
+  {
+   "file": "_wind_raw/mp_hedge_ann.json",
+   "sha256": "d00001aeacaab445b696cc38355c73625c46141635625e68708ba43a2d7a47ea"
+  },
+  {
+   "file": "_wind_raw/spot_2026.json",
+   "sha256": "1c99f7c6a2650b3c459d4c0efcc4a292844bd040805c4e8f02ec21d21bb1a24c"
+  }
+ ]
+}
