@@ -12,7 +12,9 @@
 密钥只写不回显（GET 仅返回 configured 布尔）。
 """
 import os
+import re
 import shutil
+import urllib.parse
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -189,6 +191,7 @@ def analyze_endpoint(req: AnalyzeRequest,
 
 class ReportPdfRequest(BaseModel):
     report: str   # render_report 产出的报告文本（report_analyst），确定性转排
+    filename: str | None = None   # 可选指定文件名；缺省从报告编号 RC 推导
 
 
 @app.post("/api/report/pdf")
@@ -201,9 +204,15 @@ def report_pdf_endpoint(req: ReportPdfRequest,
         pdf = pdf_export.render_pdf(req.report)
     except Exception as exc:   # fail-loud：排版失败不能静默返回坏文件
         raise HTTPException(500, f"PDF 生成失败：{exc}") from exc
+    # v35b：文件名带报告编号（前端 blob 下载名失效时，服务端名兜底——
+    # RFC 5987 UTF-8 编码中文，ASCII 兜底名保证老客户端不炸）
+    no = re.search(r"编号 (RC\d+)", req.report)
+    fname = req.filename or (f"RiskCase_套保风险分析报告_{no.group(1)}.pdf"
+                             if no else "RiskCase_套保风险分析报告.pdf")
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition":
-                             "attachment; filename=riskcase-report.pdf"})
+                             "attachment; filename=\"riskcase-report.pdf\"; "
+                             f"filename*=UTF-8''{urllib.parse.quote(fname)}"})
 
 
 @app.get("/api/companies")

@@ -308,27 +308,33 @@ export default function AnalyzePage() {
       }
       const blob = await resp.blob();
       const no = (report.match(/编号 (RC\d+)/) || [])[1];
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `RiskCase_套保风险分析报告_${no ?? Date.now()}.pdf`;
-      a.click();
-      URL.revokeObjectURL(url);
+      triggerBlobDownload(blob, `RiskCase_套保风险分析报告_${no ?? Date.now()}.pdf`);
     } catch (exc) {
       setError(exc instanceof Error ? exc.message : "PDF 下载失败");
     }
+  };
+
+  // v35b 修复：下载文件名变成 blob GUID——此前点击后立刻 revokeObjectURL，
+  // 浏览器（Edge 实测）还没读完 blob，下载名退化为 blob URL 的 GUID 段。
+  // 正确姿势：锚点挂进 DOM、点击、移除，延迟 10s 再撤销 URL。
+  const triggerBlobDownload = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
   };
 
   const downloadBundle = () => {
     if (!result?.bundle) return;
     const blob = new Blob([JSON.stringify(result.bundle, null, 2)],
                           { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `CaseAnalysisBundle_${(result.bundle as Record<string, string>).generation_id ?? "web"}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerBlobDownload(
+      blob,
+      `CaseAnalysisBundle_${(result.bundle as Record<string, string>).generation_id ?? "web"}.json`);
   };
 
   const inputCls =
