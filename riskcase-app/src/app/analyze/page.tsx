@@ -289,52 +289,59 @@ export default function AnalyzePage() {
   const report = result ? result.report_analyst : "";
   const pretty = prettifyReport(report);
 
+  // v35b：下载统一走"一次性令牌 + 浏览器原生下载"——先（带登录态）向引擎换
+  // 令牌，再 GET /api/download?dl= 触发原生下载。文件名完全由服务端
+  // Content-Disposition 决定；不再使用 blob+anchor.download（用户 Edge 实测
+  // 文件名退化为 blob GUID，该属性在此环境不可靠）。
+  const nativeDownload = async (body: Record<string, unknown>) => {
+    const resp = await apiFetch(`${API_BASE}/api/download/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (resp.status === 401) {
+      router.replace("/login");
+      return;
+    }
+    if (!resp.ok) {
+      const detail = (await resp.json().catch(() => null))?.detail;
+      throw new Error(detail ?? `HTTP ${resp.status}`);
+    }
+    const { url } = await resp.json();
+    const a = document.createElement("a");
+    a.href = `${API_BASE}${url}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
+
   const downloadPdf = async () => {
     if (!report) return;
     setError("");
     try {
-      const resp = await apiFetch(`${API_BASE}/api/report/pdf`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ report }),
-      });
-      if (resp.status === 401) {
-        router.replace("/login");
-        return;
-      }
-      if (!resp.ok) {
-        const detail = (await resp.json().catch(() => null))?.detail;
-        throw new Error(detail ?? `HTTP ${resp.status}`);
-      }
-      const blob = await resp.blob();
       const no = (report.match(/编号 (RC\d+)/) || [])[1];
-      triggerBlobDownload(blob, `RiskCase_套保风险分析报告_${no ?? Date.now()}.pdf`);
+      await nativeDownload({
+        kind: "pdf",
+        report,
+        filename: `RiskCase_套保风险分析报告_${no ?? Date.now()}.pdf`,
+      });
     } catch (exc) {
       setError(exc instanceof Error ? exc.message : "PDF 下载失败");
     }
   };
 
-  // v35b 修复：下载文件名变成 blob GUID——此前点击后立刻 revokeObjectURL，
-  // 浏览器（Edge 实测）还没读完 blob，下载名退化为 blob URL 的 GUID 段。
-  // 正确姿势：锚点挂进 DOM、点击、移除，延迟 10s 再撤销 URL。
-  const triggerBlobDownload = (blob: Blob, filename: string) => {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-  };
-
-  const downloadBundle = () => {
+  const downloadBundle = async () => {
     if (!result?.bundle) return;
-    const blob = new Blob([JSON.stringify(result.bundle, null, 2)],
-                          { type: "application/json" });
-    triggerBlobDownload(
-      blob,
-      `CaseAnalysisBundle_${(result.bundle as Record<string, string>).generation_id ?? "web"}.json`);
+    setError("");
+    try {
+      await nativeDownload({
+        kind: "bundle_json",
+        bundle_json: JSON.stringify(result.bundle, null, 2),
+        filename: `CaseAnalysisBundle_${(result.bundle as Record<string, string>).generation_id ?? "web"}.json`,
+      });
+    } catch (exc) {
+      setError(exc instanceof Error ? exc.message : "JSON 下载失败");
+    }
   };
 
   const inputCls =

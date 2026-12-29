@@ -13,7 +13,9 @@
 """
 import os
 import re
+import secrets
 import shutil
+import time
 import urllib.parse
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -204,14 +206,78 @@ def report_pdf_endpoint(req: ReportPdfRequest,
         pdf = pdf_export.render_pdf(req.report)
     except Exception as exc:   # fail-loud：排版失败不能静默返回坏文件
         raise HTTPException(500, f"PDF 生成失败：{exc}") from exc
-    # v35b：文件名带报告编号（前端 blob 下载名失效时，服务端名兜底——
-    # RFC 5987 UTF-8 编码中文，ASCII 兜底名保证老客户端不炸）
+    # v35b：文件名带报告编号（RFC 5987 UTF-8 编码中文，ASCII 兜底名保证老客户端不炸）
     no = re.search(r"编号 (RC\d+)", req.report)
     fname = req.filename or (f"RiskCase_套保风险分析报告_{no.group(1)}.pdf"
                              if no else "RiskCase_套保风险分析报告.pdf")
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition":
                              "attachment; filename=\"riskcase-report.pdf\"; "
+                             f"filename*=UTF-8''{urllib.parse.quote(fname)}"})
+
+
+# ---------------------------------------------------------------------------
+# v35b：一次性下载令牌——浏览器原生下载不带 Authorization 头，前端先（带
+# 登录态）换一个 120s 单次令牌，再用 GET /api/download?dl= 触发浏览器原生
+# 下载。文件名完全由服务端 Content-Disposition 决定，不经过 blob/anchor
+# download 属性（用户 Edge 实测 blob 方案文件名退化为 GUID——弃用）。
+# ---------------------------------------------------------------------------
+
+_DL_TOKENS: dict[str, dict] = {}   # token -> {kind, report, bundle, filename, exp}
+
+
+class DownloadTokenRequest(BaseModel):
+    kind: str                      # "pdf"（report 转排）| "bundle_json"（原文下发）
+    filename: str | None = None
+    report: str | None = None      # kind=pdf 必填
+    bundle_json: str | None = None  # kind=bundle_json 必填
+
+
+def _issue_download_token(kind: str, filename: str | None,
+                          report: str | None, bundle_json: str | None) -> dict:
+    if kind not in ("pdf", "bundle_json"):
+        raise HTTPException(400, f"未知下载类型：{kind}")
+    if kind == "pdf" and not (report or "").strip():
+        raise HTTPException(400, "report 文本为空，无法导出")
+    if kind == "bundle_json" and not bundle_json:
+        raise HTTPException(400, "bundle_json 为空")
+    token = secrets.token_urlsafe(24)
+    _DL_TOKENS[token] = {"kind": kind, "report": report, "bundle": bundle_json,
+                         "filename": filename, "exp": time.time() + 120}
+    return {"token": token, "url": f"/api/download?dl={token}"}
+
+
+@app.post("/api/download/token")
+def download_token_endpoint(req: DownloadTokenRequest,
+                            user: dict = Depends(require_roles("admin", "user"))) -> dict:
+    return _issue_download_token(req.kind, req.filename, req.report, req.bundle_json)
+
+
+@app.get("/api/download")
+def download_endpoint(dl: str) -> Response:
+    """一次性令牌换取文件（无 Authorization 头——令牌即凭据，120s 单次有效）。"""
+    item = _DL_TOKENS.pop(dl, None)
+    if item is None or item["exp"] < time.time():
+        raise HTTPException(410, "下载令牌无效或已过期，请重新点击下载按钮")
+    if item["kind"] == "pdf":
+        try:
+            data = pdf_export.render_pdf(item["report"])
+        except Exception as exc:
+            raise HTTPException(500, f"PDF 生成失败：{exc}") from exc
+        media = "application/pdf"
+        no = re.search(r"编号 (RC\d+)", item["report"] or "")
+        fname = (item["filename"]
+                 or (f"RiskCase_套保风险分析报告_{no.group(1)}.pdf" if no
+                     else "RiskCase_套保风险分析报告.pdf"))
+        fallback = "riskcase-report.pdf"
+    else:
+        data = (item["bundle"] or "").encode("utf-8")
+        media = "application/json"
+        fname = item["filename"] or "CaseAnalysisBundle.json"
+        fallback = "caseanalysisbundle.json"
+    return Response(data, media_type=media,
+                    headers={"Content-Disposition":
+                             f'attachment; filename="{fallback}"; '
                              f"filename*=UTF-8''{urllib.parse.quote(fname)}"})
 
 

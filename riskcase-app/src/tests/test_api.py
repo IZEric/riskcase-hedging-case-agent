@@ -89,6 +89,59 @@ def test_analyze_returns_dual_reports(client):
     assert "敞口判断" in body["report_analyst"]   # v25 结构断言
 
 
+# ---------------------------------------------------------------------------
+# v35b：一次性下载令牌（浏览器原生下载不带 Authorization 头，令牌即凭据）
+# ---------------------------------------------------------------------------
+
+_MINI_REPORT = ("====\nRiskCase 套保风险分析报告｜测试（300750.SZ）｜编号 RC9999999999\n"
+                "====\n【一、敞口判断】\n- 测试行\n")
+
+
+def test_download_token_flow_pdf(client):
+    h = _auth(client, ADMIN)
+    r = client.post("/api/download/token",
+                    json={"kind": "pdf", "report": _MINI_REPORT,
+                          "filename": "RiskCase_套保风险分析报告_RC9999999999.pdf"},
+                    headers=h)
+    assert r.status_code == 200
+    url = r.json()["url"]
+    got = client.get(url)
+    assert got.status_code == 200
+    assert got.headers["content-type"].startswith("application/pdf")
+    assert got.content[:5] == b"%PDF-"
+    disp = got.headers["content-disposition"]
+    assert "RC9999999999" in disp and "filename*=UTF-8''" in disp
+    assert client.get(url).status_code == 410   # 一次性：二次取作废
+
+
+def test_download_token_flow_bundle_json(client):
+    h = _auth(client, ADMIN)
+    r = client.post("/api/download/token",
+                    json={"kind": "bundle_json", "bundle_json": '{"a": 1}',
+                          "filename": "CaseAnalysisBundle_GEN-x.json"},
+                    headers=h)
+    assert r.status_code == 200
+    got = client.get(r.json()["url"])
+    assert got.status_code == 200
+    assert got.headers["content-type"].startswith("application/json")
+    assert "CaseAnalysisBundle_GEN-x.json" in got.headers["content-disposition"]
+
+
+def test_download_token_requires_login(client):
+    assert client.post("/api/download/token",
+                       json={"kind": "pdf", "report": "x", "filename": "x.pdf"}
+                       ).status_code == 401
+
+
+def test_download_token_bad_kind_and_empty_report(client):
+    h = _auth(client, ADMIN)
+    assert client.post("/api/download/token", json={"kind": "nope", "filename": "x"},
+                       headers=h).status_code == 400
+    assert client.post("/api/download/token",
+                       json={"kind": "pdf", "report": "  ", "filename": "x.pdf"},
+                       headers=h).status_code == 400
+
+
 def test_ask_requires_login_and_works(client):
     assert client.post("/api/ask", json={"question": "q"}).status_code == 401
     h = _auth(client, ADMIN)
