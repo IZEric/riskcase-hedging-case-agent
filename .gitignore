@@ -41,3 +41,12 @@ riskcase-app/cli.bat
 
 # 用户上传的企业资料 PDF
 uploads/
+
+# Agent 工具本机配置（skills/hooks 个人环境）
+.agents/
+.codex/
+
+# 运行日志与构建产物
+logs_*.log
+*.tsbuildinfo
+02_脚本与检查/检查输出/pdf_smoke.pdf
