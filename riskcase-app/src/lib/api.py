@@ -13,11 +13,13 @@
 """
 import os
 import re
+import json
 import secrets
 import shutil
 import time
 import urllib.parse
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
@@ -179,16 +181,22 @@ def analyze_endpoint(req: AnalyzeRequest,
                                              PROJECT_ROOT / "data")
     # v14 D：策略画像层注入 result（报告渲染与前端同源）
     result["strategy_learning"] = flow.get("strategy_learning")
-    return {**result,
-            "scatter": company_view.scatter_from_result(result, _STATE["store"]),
-            "analysis_flow": flow,
-            "bundle": analysis_flow.build_bundle(result["exposure"], flow, result, _STATE["store"]),
-            "report_analyst": report.render_report(result, "analyst",
-                                                   risk_quant=flow.get("risk_quant"),
-                                                   scenario_anchor=flow.get("scenario_anchor")),
-            "report_boss": report.render_report(result, "boss",
-                                                risk_quant=flow.get("risk_quant"),
-                                                scenario_anchor=flow.get("scenario_anchor"))}
+    response = {**result,
+                "scatter": company_view.scatter_from_result(result, _STATE["store"]),
+                "analysis_flow": flow,
+                "bundle": analysis_flow.build_bundle(result["exposure"], flow, result, _STATE["store"]),
+                "report_analyst": report.render_report(result, "analyst",
+                                                       risk_quant=flow.get("risk_quant"),
+                                                       scenario_anchor=flow.get("scenario_anchor")),
+                "report_boss": report.render_report(result, "boss",
+                                                    risk_quant=flow.get("risk_quant"),
+                                                    scenario_anchor=flow.get("scenario_anchor"))}
+    # v36：每次分析完整存档（历史可回看/复用）；失败不影响本次响应
+    try:
+        response["history"] = _save_history(response)
+    except Exception:
+        pass
+    return response
 
 
 class ReportPdfRequest(BaseModel):
@@ -286,6 +294,88 @@ def companies_endpoint(user: dict = Depends(require_roles("admin", "user"))) -> 
     """案例库总览：全部企业卡片（覆盖率与红线状态，确定性计算）。"""
     return {"companies": [company_view.company_card(c, _STATE["store"])
                           for c in (_STATE["store"].get("companies") or [])]}
+
+
+# ---------------------------------------------------------------------------
+# v36：分析历史存档——每次 analyze 完整结果落盘（data/analysis_history/，
+# data/ 已 gitignore），可随时打开回看、复用表单参数（负责人需求：免重填）
+# ---------------------------------------------------------------------------
+
+def _hist_dir() -> Path:
+    d = _STATE.get("history_dir") or (PROJECT_ROOT / "data" / "analysis_history")
+    Path(d).mkdir(parents=True, exist_ok=True)
+    return Path(d)
+
+
+def _save_history(result: dict) -> dict:
+    """完整结果落盘 + 索引更新（新条目插队首部，封顶 200 条）。"""
+    saved_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    exp = result.get("exposure") or {}
+    m = re.search(r"编号 (RC\d+)", result.get("report_analyst") or "")
+    report_no = m.group(1) if m else f"RC{datetime.now().strftime('%y%m%d%H%M%S%f')[:10]}"
+    entry = {"report_no": report_no,
+             "saved_at": saved_at,
+             "company_name": exp.get("company_name") or "?",
+             "company_id": exp.get("company_id") or "?",
+             "commodity": exp.get("commodity") or "?",
+             "as_of": str(exp.get("as_of") or "?"),
+             "form": exp.get("form_summary") or {}}
+    path = _hist_dir() / f"{report_no}.json"
+    path.write_text(json.dumps({**result, "history": entry}, ensure_ascii=False),
+                    encoding="utf-8")
+    index_path = _hist_dir() / "index.json"
+    idx: list = []
+    if index_path.exists():
+        try:
+            idx = json.loads(index_path.read_text(encoding="utf-8"))
+        except Exception:
+            idx = []
+    idx = [x for x in idx if x.get("report_no") != report_no]
+    idx.insert(0, entry)
+    index_path.write_text(json.dumps(idx[:200], ensure_ascii=False), encoding="utf-8")
+    return entry
+
+
+@app.get("/api/history")
+def history_list_endpoint(user: dict = Depends(require_roles("admin", "user"))) -> dict:
+    index_path = _hist_dir() / "index.json"
+    if not index_path.exists():
+        return {"items": []}
+    try:
+        items = json.loads(index_path.read_text(encoding="utf-8"))
+    except Exception:
+        items = []
+    return {"items": items}
+
+
+@app.get("/api/history/{report_no}")
+def history_detail_endpoint(report_no: str,
+                            user: dict = Depends(require_roles("admin", "user"))) -> dict:
+    """取回单次分析的完整结果（与 /api/analyze 响应同构，前端可直接渲染）。"""
+    path = _hist_dir() / f"{report_no}.json"
+    if not path.exists():
+        raise HTTPException(404, f"历史报告不存在：{report_no}")
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise HTTPException(500, f"历史报告读取失败：{exc}") from exc
+
+
+@app.delete("/api/history/{report_no}")
+def history_delete_endpoint(report_no: str,
+                            user: dict = Depends(require_roles("admin", "user"))) -> dict:
+    path = _hist_dir() / f"{report_no}.json"
+    if path.exists():
+        path.unlink()
+    index_path = _hist_dir() / "index.json"
+    if index_path.exists():
+        try:
+            idx = json.loads(index_path.read_text(encoding="utf-8"))
+        except Exception:
+            idx = []
+        idx = [x for x in idx if x.get("report_no") != report_no]
+        index_path.write_text(json.dumps(idx, ensure_ascii=False), encoding="utf-8")
+    return {"ok": True}
 
 
 @app.get("/api/products")

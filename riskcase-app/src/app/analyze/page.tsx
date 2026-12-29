@@ -79,6 +79,13 @@ const API = "http://localhost:8000";
 
 type UploadedDoc = { filename: string; chars: number; scanned: boolean };
 
+// v36：分析历史条目（data/analysis_history/ 索引行）
+type HistoryEntry = {
+  report_no: string; saved_at: string; company_name: string;
+  company_id: string; commodity: string; as_of: string;
+  form?: Record<string, unknown>;
+};
+
 type AnalysisFlow = {
   company_profile: {
     identity: { company_name: string; company_id: string; commodity: string; period: string;
@@ -165,7 +172,7 @@ function prettifyReport(text: string): { title: string; chips: string[]; notes: 
       if (inGapFold) inGapFold = false;
       // v30：缺口声明节折叠——单独收集，渲染层用 JSX details（想看才展开）
       if (head[1].includes("缺口声明") || head[1].includes("数据说明")) {
-        if (!inGapFold) {
+        if (!gapFold) {
           gapFold = { summary: "数据说明（缺口清单 · 真实与仿真数据分类）", body: "" };
         }
         inGapFold = true;
@@ -207,6 +214,16 @@ export default function AnalyzePage() {
   const ready = useRequireAuth();
   const [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => { setIsAdmin(getRole() === "admin"); }, []);
+  // v36：登录态就绪后拉取历史存档列表
+  useEffect(() => {
+    if (!ready) return;
+    (async () => {
+      try {
+        const resp = await apiFetch(`${API_BASE}/api/history`);
+        if (resp.ok) setHistory((await resp.json()).items ?? []);
+      } catch { /* 历史拉取失败不打断页面 */ }
+    })();
+  }, [ready]);
   const [values, setValues] = useState<Record<string, string>>({
     direction: "买入",
     lithium_dependence: "主原料",
@@ -215,6 +232,10 @@ export default function AnalyzePage() {
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  // v36：分析历史——每次运行完整存档，可打开回看 / 复用表单参数（免重填）
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [viewingHistory, setViewingHistory] = useState<
+    { report_no: string; saved_at: string } | null>(null);
   const [uploaded, setUploaded] = useState<UploadedDoc[]>([]);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -272,6 +293,12 @@ export default function AnalyzePage() {
         throw new Error(detail ?? `HTTP ${resp.status}`);
       }
       setResult(await resp.json());
+      setViewingHistory(null);
+      // v36：新报告已自动存档——刷新历史列表
+      try {
+        const hr = await apiFetch(`${API_BASE}/api/history`);
+        if (hr.ok) setHistory((await hr.json()).items ?? []);
+      } catch { /* 列表刷新失败不打断 */ }
     } catch (exc) {
       if (exc instanceof TypeError) {
         // fetch 网络层失败（后端没启动/CORS）——只有这种情况才报"无法连接"
@@ -282,6 +309,51 @@ export default function AnalyzePage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  // v36：打开历史报告——取回完整存档直接渲染（与在线分析同一渲染链路）
+  const openHistory = async (h: HistoryEntry) => {
+    setError("");
+    try {
+      const resp = await apiFetch(`${API_BASE}/api/history/${encodeURIComponent(h.report_no)}`);
+      if (!resp.ok) {
+        const detail = (await resp.json().catch(() => null))?.detail;
+        throw new Error(detail ?? `HTTP ${resp.status}`);
+      }
+      setResult(await resp.json());
+      setViewingHistory({ report_no: h.report_no, saved_at: h.saved_at });
+      document.getElementById("report-area")?.scrollIntoView({ behavior: "smooth" });
+    } catch (exc) {
+      setError(exc instanceof Error ? exc.message : "历史报告打开失败");
+    }
+  };
+
+  // v36：复用参数——把存档表单回填进当前表单（免重填，回填后自行调整提交）
+  const reuseParams = (h: HistoryEntry) => {
+    const f = h.form ?? {};
+    const next: Record<string, string> = {};
+    const SCN: Record<string, string> = {
+      pessimistic: "经营悲观", normal: "经营正常", optimistic: "经营乐观",
+    };
+    for (const fd of FIELDS) {
+      const v = f[fd.name];
+      if (v === null || v === undefined || v === "") continue;
+      next[fd.name] = fd.name === "business_scenario"
+        ? (SCN[String(v)] ?? "经营正常")
+        : String(v);
+    }
+    setValues((prev) => ({ ...prev, ...next }));
+    setViewingHistory(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const deleteHistory = async (reportNo: string) => {
+    if (!window.confirm(`删除历史报告 ${reportNo}？此操作不可恢复。`)) return;
+    try {
+      const resp = await apiFetch(`${API_BASE}/api/history/${encodeURIComponent(reportNo)}`,
+                                  { method: "DELETE" });
+      if (resp.ok) setHistory((h) => h.filter((x) => x.report_no !== reportNo));
+    } catch { /* 删除失败静默（列表下次刷新会纠正） */ }
   };
 
   // v35：报告读者选择移除——固定产出稳定的分析师版报告（audience 参数保留在
@@ -512,6 +584,52 @@ export default function AnalyzePage() {
         </div>
         {error && <p className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       </div>
+
+      {/* ── v36 历史报告：每次分析自动存档，可打开回看 / 复用参数 ── */}
+      <details className="mt-6 rounded-lg border border-slate-200 bg-white p-6" open={history.length > 0}>
+        <summary className="cursor-pointer text-sm font-medium text-slate-900">
+          历史报告（{history.length}）
+          <span className="ml-2 text-xs font-normal text-slate-400">
+            每次分析自动存档完整结果——随时打开查看，或复用参数免重填
+          </span>
+        </summary>
+        <div className="mt-3 divide-y divide-slate-100">
+          {history.map((h) => (
+            <div key={h.report_no} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
+              <span className="w-40 shrink-0 text-xs tabular-nums text-slate-500">{h.saved_at}</span>
+              <span className="font-medium text-slate-800">{h.company_name}</span>
+              <span className="text-xs text-slate-400">{h.commodity} · 基准日 {h.as_of}</span>
+              <span className="text-xs tabular-nums text-slate-400">{h.report_no}</span>
+              <span className="ml-auto flex items-center gap-1.5">
+                <button type="button" onClick={() => openHistory(h)}
+                        className="cursor-pointer rounded border border-cyan-600/40 px-2 py-0.5 text-xs font-medium text-cyan-700 transition-colors hover:bg-cyan-50">
+                  打开查看
+                </button>
+                <button type="button" onClick={() => reuseParams(h)}
+                        className="cursor-pointer rounded border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-600 transition-colors hover:border-slate-500">
+                  复用参数
+                </button>
+                <button type="button" onClick={() => deleteHistory(h.report_no)}
+                        className="cursor-pointer rounded border border-transparent px-2 py-0.5 text-xs text-slate-400 transition-colors hover:border-red-200 hover:text-red-600">
+                  删除
+                </button>
+              </span>
+            </div>
+          ))}
+          {history.length === 0 && (
+            <p className="py-2 text-xs text-slate-400">
+              暂无历史报告——生成一次分析后，完整结果自动存档在这里。
+            </p>
+          )}
+        </div>
+      </details>
+
+      {viewingHistory && (
+        <div className="mt-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800">
+          正在查看历史报告 <b>{viewingHistory.report_no}</b>（存档时间 {viewingHistory.saved_at}）
+          ——下方内容为该次存档的完整结果；如需重新分析，可点上方"复用参数"取回表单后再生成。
+        </div>
+      )}
 
       {result?.analysis_flow && (() => {
         const f = result.analysis_flow;
@@ -844,7 +962,7 @@ export default function AnalyzePage() {
       })()}
 
       {result && (
-        <div className="mt-8">
+        <div className="mt-8" id="report-area">
           <div className="rounded-lg border border-slate-200 bg-white p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-semibold text-slate-900">{pretty.title}</h2>

@@ -34,7 +34,7 @@ COMPANY_DEMO = {
 
 
 @pytest.fixture()
-def client(monkeypatch):
+def client(monkeypatch, tmp_path):
     auth.ensure_users()
     api._STATE["store"] = {"companies": [COMPANY_REAL, COMPANY_DEMO],
                            "financials": [], "deriv_notes": [],
@@ -46,7 +46,10 @@ def client(monkeypatch):
                            "match_results": []}
     api._STATE["collection"] = None
     api._STATE["user_docs"] = {}
-    return TestClient(api.app, raise_server_exceptions=False)
+    # v36：analyze 会写历史存档——隔离到 tmp，不污染真实 data/analysis_history/
+    api._STATE["history_dir"] = str(tmp_path / "analysis_history")
+    yield TestClient(api.app, raise_server_exceptions=False)
+    api._STATE.pop("history_dir", None)
 
 
 def _auth(client) -> dict:

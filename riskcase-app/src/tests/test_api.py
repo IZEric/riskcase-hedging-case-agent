@@ -8,7 +8,8 @@ FAKE_RESULT = {
     "exposure": {"company_name": "欣旺达电子股份有限公司", "company_id": "300207.SZ",
                  "as_of": "2025", "commodity": "碳酸锂", "direction": "买入",
                  "direction_code": "INPUT_COST", "c1": 0.0417, "c2": 0.1667,
-                 "red_line_status": "clear"},
+                 "red_line_status": "clear",
+                 "form_summary": {"company_id": "300207.SZ", "revenue_100m": 130.0}},
     "matches": [], "referenceable": [], "not_referenceable": [], "background": [],
     "advice": "建议：……（经营者语言）", "data_gaps": ["案例方 德方纳米：名义金额未披露"],
     "strategy_learning": {"advice": [
@@ -33,11 +34,12 @@ FIELDS = {"company_id": "300207.SZ", "company_name": "欣旺达电子股份有�
 
 
 @pytest.fixture()
-def client(monkeypatch):
+def client(monkeypatch, tmp_path):
     auth.ensure_users()
     api._STATE["store"] = {"companies": [{"company_id": "300769.SZ"}]}
     api._STATE["collection"] = None
     api._STATE["user_docs"] = {}
+    api._STATE["history_dir"] = str(tmp_path / "analysis_history")   # v36 隔离存档目录
     monkeypatch.setattr(api.analyze, "run_analysis",
                         lambda form, store, llm=None, audience="analyst",
                         extra_docs=None: dict(FAKE_RESULT))
@@ -45,7 +47,8 @@ def client(monkeypatch):
                         lambda q, store, collection=None, llm=None:
                         {"answer": "回答正文", "sources": ["deriv_notes:688275.SH:2025"],
                          "data_gaps": []})
-    return TestClient(api.app, raise_server_exceptions=False)
+    yield TestClient(api.app, raise_server_exceptions=False)
+    api._STATE.pop("history_dir", None)
 
 
 def _auth(client, creds) -> dict:
@@ -140,6 +143,50 @@ def test_download_token_bad_kind_and_empty_report(client):
     assert client.post("/api/download/token",
                        json={"kind": "pdf", "report": "  ", "filename": "x.pdf"},
                        headers=h).status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# v36：分析历史存档——每次 analyze 完整落盘，可列表/取回/删除
+# ---------------------------------------------------------------------------
+
+def test_analyze_saves_history_and_list_get_delete(client):
+    h = _auth(client, ADMIN)
+    r = client.post("/api/analyze", json={"fields": FIELDS}, headers=h)
+    assert r.status_code == 200
+    entry = r.json().get("history")
+    assert entry and entry["report_no"].startswith("RC")
+    assert entry["company_name"] == "欣旺达电子股份有限公司"
+    assert entry["form"]                      # 表单参数随档（复用参数用）
+
+    # 列表
+    items = client.get("/api/history", headers=h).json()["items"]
+    assert len(items) == 1 and items[0]["report_no"] == entry["report_no"]
+
+    # 取回完整结果（与 analyze 响应同构：报告全文 + 匹配明细 + analysis_flow）
+    detail = client.get(f"/api/history/{entry['report_no']}", headers=h)
+    assert detail.status_code == 200
+    body = detail.json()
+    assert "敞口判断" in body["report_analyst"]
+    assert body["analysis_flow"] and body["bundle"]
+    assert body["history"]["saved_at"]
+
+    # 删除 → 列表与文件同步消失
+    assert client.delete(f"/api/history/{entry['report_no']}",
+                         headers=h).status_code == 200
+    assert client.get("/api/history", headers=h).json()["items"] == []
+    assert client.get(f"/api/history/{entry['report_no']}",
+                      headers=h).status_code == 404
+
+
+def test_history_requires_login(client):
+    assert client.get("/api/history").status_code == 401
+    assert client.get("/api/history/RC123").status_code == 401
+    assert client.delete("/api/history/RC123").status_code == 401
+
+
+def test_history_404_for_missing(client):
+    h = _auth(client, ADMIN)
+    assert client.get("/api/history/RC0000000000", headers=h).status_code == 404
 
 
 def test_ask_requires_login_and_works(client):
